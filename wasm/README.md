@@ -1,8 +1,9 @@
-# Experiment: the event form in the browser, from the Julia code (branch `experimental/wasm-submission-form`)
+# The event form in the browser, from the Julia code
 
-An investigation of `update.md` (2026-12-12): can the submission page do input, validation, repeat and preview in the
-browser with the package's own Julia code compiled to WebAssembly, and send JSON to GitHub? Nothing here is used by
-the package or the site.
+Started as an investigation (2026-12-12): can the submission page do input, validation, repeat and preview in the
+browser with the package's own Julia code compiled to WebAssembly, and send JSON to GitHub? Since 1.9.0 the site uses
+the result: see «The form on legg-til.html» below. `build.jl`, `form.jl` and `overrides.jl` build the module; the rest of
+this folder (`step.jl`, `run.mjs`) is the record of the experiments.
 
 ## What was tried
 
