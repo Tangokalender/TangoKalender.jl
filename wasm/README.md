@@ -7,7 +7,7 @@ the package or the site.
 ## What was tried
 
 Julia 1.13.4, Node 26.13, 8 cores, 16 GB. `step.jl N [codegen|target]` compiles one small piece at a time;
-`run.mjs` and `demo.mjs` run the modules in Node.
+`run.mjs` runs the modules in Node.
 
 | Step | What it compiles | WasmCodegen.jl 0.1.0 (main, 2026-12-08) | WasmTarget.jl 0.8.1 |
 |---|---|---|---|
@@ -86,7 +86,7 @@ compiles `wasm/form.jl` into `assets/form/skjema.wasm` (838 KB, about 230 KB gzi
 
 - **Who pays for it:** only `legg-til.html` refers to the module, and its script fetches it on the first focus, click
   or keystroke in the form, not on page load. Every other page, and a visitor who came for the spreadsheet or the AI
-  prompt, loads nothing extra. `legg-til.html` itself grew from about 33 KB to 54 KB (the form, its CSS and script).
+  prompt, loads nothing extra. `legg-til.html` itself is about 54 KB with the form, its CSS and script inline.
 - **What runs:** the package's `set_field` (the editors' form: «16.10.2026», «kl. 20», «0030», the capitals rule,
   «TDJ Ana» → «Ana», «150 kr», «x.no» → «https://x.no»), `check`, `card_lines`, `recurrence_dates`, `repeat_event`,
   `_t`, `event_text`; the form path has no `Regex` (`src/scan.jl`). `form.jl` adds the page's rules: title, type, date,
