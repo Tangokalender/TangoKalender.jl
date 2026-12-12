@@ -1688,6 +1688,16 @@ end
  @test isempty(er) && only(ev)["dj"]=="Ana" && only(notes)=="«DJ»: «Tdj Ana» er lagret som «Ana» – feltet heter allerede DJ, så «DJ»/«TDJ» foran navnet trengs ikke."
  r=TK._issue_report(ev,["f.json"],String[];notes); @test occursin("**Merk:**\n- «DJ»: «Tdj Ana» er lagret som «Ana»",r)
  @test !occursin("Merk",TK._issue_report(ev,["f.json"],String[]))
+ # the report names who sent the form (a link, never an @mention) and previews the event as a card
+ r=TK._issue_report(ev,["f.json"],String[];author="ola-nordmann"); @test occursin("Sendt inn av [ola-nordmann](https://github.com/ola-nordmann).",r)
+ @test occursin("**Forhåndsvisning**:\n\n> **",r) && occursin("**$(TK._md_plain(only(ev)["title"]))**",r)
+ @test !occursin("Sendt inn",TK._issue_report(ev,["f.json"],String[])) && !occursin("Sendt inn",TK._issue_report(ev,["f.json"],String[];author="a](http://x) @b"))
+ later=merge(ev[1],Dict("start"=>"2026-11-21"*ev[1]["start"][11:end],"end"=>"2026-11-22"*ev[1]["end"][11:end]))   # a week later, same times
+ r=TK._issue_report([ev[1],merge(later,Dict("dj"=>"En *annen* <b>DJ</b> @x"))],["f.json","g.json"],String[])
+ @test occursin("(første dato)",r) && occursin("| Dato | DJ |",r) && occursin("| En \\*annen\\* &lt;b&gt;DJ&lt;/b&gt; @\u200bx |",r)
+ @test occursin("De 2 datoene er like bortsett fra datoen.",TK._issue_report([ev[1],later],["f.json","g.json"],String[]))
+ old,_=TK.parse_event(JSON.json(ev[1])); new_=TK._put(old,Val(:price_nok),999)
+ @test occursin("<ins>999 kr",TK.md_text(TK.card_lines(new_;before=old))) && occursin("<del>",TK.md_text(TK.card_lines(new_;before=old)))
  notes=String[]; tab="Tittel\tType\tDato\tStarttid\tSted\tAdresse\tArrangør\tLenke\tDJ\nMilonga\tMilonga\t2026-11-14\t20:00\tS\tGate 1\tOrg\thttps://x.org\tDJ Ana\n\t\t2026-11-21\t\t\t\t\t\t\n"
  ev,er=TK.events_from_table(tab;today=T,notes); @test isempty(er) && all(e->e["dj"]=="Ana",ev) && length(notes)==1     # one note for the repeated row
  notes=String[]; j=JSON.json(Dict("title"=>"Milonga","types"=>["milonga"],"start"=>"2026-11-14T20:00","venue"=>Dict("name"=>"S","address"=>"A"),"organizer"=>"O","link"=>"https://x.org","dj"=>"TDJ Bo"))

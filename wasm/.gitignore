@@ -1,0 +1,5 @@
+*.wasm
+*.log
+julia.mjs
+wt-helper.b64
+Manifest.toml

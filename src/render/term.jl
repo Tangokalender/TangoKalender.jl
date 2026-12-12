@@ -39,6 +39,36 @@ function ansi_text(lines::Vector{Vector{Seg}}; color::Bool=true)
  end
  String(take!(io))
 end
+"Markdown that shows `s` literally (GitHub comments and PR texts): no tables, emphasis, tags or @mentions."
+_md_plain(s::AbstractString)=replace(s,'\\'=>"\\\\",'|'=>"\\|",'*'=>"\\*",'_'=>"\\_",'`'=>"\\`",'~'=>"\\~",'['=>"\\[",'<'=>"&lt;",'>'=>"&gt;",'#'=>"\\#",'@'=>"@\u200b")
+"""
+    md_text(lines) -> String
+
+Lines of segments as GitHub markdown, for the bot's reports: a quoted block, one line per card line, without the
+frame. Changed parts are `<ins>`, old values `<del>` (both pass GitHub's sanitiser), chips are bold.
+"""
+function md_text(lines::Vector{Vector{Seg}})
+ io=IOBuffer()
+ for (i,l) in enumerate(lines)
+  print(io,"> ")
+  for (t,f) in l
+   (startswith(t,"╭") || startswith(t,"│") || startswith(t,"╰")) && continue   # the frame
+   x=_md_plain(strip(t))
+   if isempty(x) || f===:default || f===:shadow; print(io,_md_plain(t)); continue; end
+   startswith(t," ") && print(io,' ')
+   f===:bold || f===:tangokalender_date || f===:tangokalender_chip || f===:tangokalender_cancelchip ? print(io,"**",x,"**") :
+   f===:italic ? print(io,"_",x,"_") : f===:tangokalender_cancelled ? print(io,"~~**",x,"**~~") :
+   f===:tangokalender_new ? print(io,"<ins>",x,"</ins>") : print(io,"<del>",x,"</del>")
+   endswith(t," ") && print(io,' ')
+  end
+  i<length(lines) && print(io,"  \n")
+ end
+ String(take!(io))
+end
+"The card of a stored event (a parsed JSON object) as markdown; `before` highlights what changed."
+md_card(e; before=nothing, width::Int=100)=md_text(card_lines(_as_event(e);before=isnothing(before) ? nothing : _as_event(before),width))
+_as_event(e::Event)=e
+_as_event(e)=JSON.parse(JSON.json(e),Event)
 _types_label(e::Event)=join(_type_label.(sort(e.types,by=t->something(findfirst(==(t),TYPE_ORDER),99)))," · ")
 _date_label(e::Event)=_date_label(e.start,something(e.end_,""))
 function _price(e::Event)

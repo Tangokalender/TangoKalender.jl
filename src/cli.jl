@@ -40,6 +40,7 @@ Options (from-issue):
   --root=DIR           events directory to write into (default: events)
   --issue-url=URL      recorded as the events' source_url
   --report=FILE        write a Norwegian markdown report (for the issue comment)
+  --author=LOGIN       the GitHub account that sent the form, named in the report
   --today=YYYY-MM-DD   reference date for "date has passed" checks (default: today)
   --outputs=FILE       append `pr_title=…` and `issue_title=…` (e.g. \$GITHUB_OUTPUT) on success
 
@@ -48,12 +49,28 @@ Options (from-issue):
 _md(s)=replace(string(s),'|'=>"\\|",'\n'=>' ','@'=>"@\u200b")
 "Things the bot fixed on the way, as a «Merk:» list for the report (empty when there are none)."
 _notes_md(notes)=isempty(notes) ? "" : "**Merk:**\n"*join(("- "*_md(n) for n in notes),"\n")*"\n\n"
-function _issue_report(events,files,errs;joined=String[],notes=String[])
+"«Sendt inn av …» for the report: a link to the GitHub account, not an @mention (empty for no or an odd login)."
+_author_md(a)=a isa AbstractString && occursin(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?(?:\[bot\])?$",a) ? "Sendt inn av [$a](https://github.com/$(replace(a,"[bot]"=>""))).\n\n" : ""
+"""
+The preview of a submission for the report: the card of the first event (`md_card`) and, for several dates, a table of
+the form fields that differ between them (the date apart).
+"""
+function _preview_md(events)
+ isempty(events) && return ""
+ es=Event[_as_event(e) for e in events]
+ out="**Forhåndsvisning**$(length(es)>1 ? " (første dato)" : ""):\n\n"*md_text(card_lines(es[1];width=100))*"\n\n"
+ length(es)==1 && return out
+ fs=[f for f in form_fields() if !(f.key in ("date","series")) && any(x->_fieldvalue(x,f)!=_fieldvalue(es[1],f),es)]
+ isempty(fs) && return out*"De $(length(es)) datoene er like bortsett fra datoen.\n\n"
+ out*"Forskjeller mellom datoene:\n\n| Dato | "*join((f.label for f in fs)," | ")*" |\n|---|"*"---|"^length(fs)*"\n"*
+  join(("| $(_md(_date_label(x))) | "*join(((v=_fieldvalue(x,f); isempty(v) ? "–" : _md_plain(replace(v,'\n'=>' '))) for f in fs)," | ")*" |" for x in es),"\n")*"\n\n"
+end
+function _issue_report(events,files,errs;joined=String[],notes=String[],author=nothing)
  isempty(errs) || return "❌ Skjemaet har feil som må rettes før arrangementet kan legges til:\n\n"*join(("- "*_md(e) for e in errs),"\n")*
   "\n\nRediger saken (··· → Edit) og lagre, så prøver vi igjen automatisk."
  rows=join(("| $(_md(_date_label(e))) | $(_md(e["title"])) | $(_md(_venue(e)[1])) |" for e in events),"\n")
  "✅ Takk! Skjemaet ble lest uten feil. $(length(events)==1 ? "Dette arrangementet" : "Disse $(length(events)) arrangementene") blir foreslått lagt til:\n\n"*
-  "| Dato | Tittel | Sted |\n|---|---|---|\n$rows\n\n"*
+  "| Dato | Tittel | Sted |\n|---|---|---|\n$rows\n\n"*_author_md(author)*_preview_md(events)*
   (isempty(joined) ? "" : "Legges til i den eksisterende $(length(joined)==1 ? "serien" : "seriene") $(join(("`$s`" for s in joined),", ")).\n\n")*_notes_md(notes)*"<details><summary>Filer</summary>\n\n"*join(("- `$f`" for f in files),"\n")*
   "\n</details>\n\nEn redaktør ser over forslaget før det publiseres."
 end
@@ -102,29 +119,31 @@ function _from_issue(body_file,opts)
  isempty(errs) || (events=empty(events))
  for (f,m) in (isempty(files) ? Tuple{String,String}[] : validate_event_tree(root)); push!(errs,"$f: $m"); end
  isempty(errs) || (foreach(rm,files); events=empty(events); files=String[])
- code=_finish(opts,_issue_report(events,files,errs;joined,notes),errs)
+ code=_finish(opts,_issue_report(events,files,errs;joined,notes,author=get(opts,"author",nothing)),errs)
  code==0 && (t=_summary_title(events); _write_outputs(opts,"Nytt arrangement: $t","Arrangement: $t"); foreach(println,files))
  code
 end
-function _correction_report(updates,files,changed,errs,comment;notes=String[])
+function _correction_report(updates,files,changed,errs,comment;notes=String[],author=nothing,before=nothing)
  isempty(errs) || return "❌ Rettelsen har feil som må rettes:\n\n"*join(("- "*_md(e) for e in errs),"\n")*
   "\n\nRediger saken (··· → Edit) og lagre, så prøver vi igjen automatisk."
  rows=join(("| $(_md(l)) | $(_md(isempty(a) ? "–" : a)) | $(_md(isempty(b) ? "–" : b)) |" for (l,a,b) in changed),"\n")
  dates=join((_md(_date_label(x)) for (_,x) in updates),", ")
  quote_=isempty(strip(comment)) ? "" : "\n\n**Kommentar:**\n"*join(("> "*_md(l) for l in split(strip(comment),'\n')),"\n")
- "✅ Takk! Rettelsen ble lest uten feil. Disse endringene blir foreslått:\n\n| Felt | Før | Etter |\n|---|---|---|\n$rows\n\n"*_notes_md(notes)*
+ "✅ Takk! Rettelsen ble lest uten feil. Disse endringene blir foreslått:\n\n| Felt | Før | Etter |\n|---|---|---|\n$rows\n\n"*_author_md(author)*
+  (isnothing(before) || isempty(updates) ? "" : "**Forhåndsvisning**$(length(updates)>1 ? " (første dato)" : ""):\n\n"*md_card(updates[1][2];before)*"\n\n")*_notes_md(notes)*
   "Gjelder $(length(updates)==1 ? "én dato" : "$(length(updates)) datoer"): $dates$quote_\n\n<details><summary>Filer</summary>\n\n"*
   join(("- `$f`" for f in files),"\n")*"\n</details>\n\nEn redaktør ser over forslaget før det publiseres."
 end
 function _from_correction(form,root,today,opts)
  notes=String[]; updates,errs,changed=apply_correction(form,root;today,notes)
  written=String[]
+ before=isempty(errs) && !isempty(updates) && isfile(updates[1][1]) ? first(read_event(updates[1][1])) : nothing   # as stored, for the preview
  if isempty(errs)
   files=[(old,event_path(x;root),sprint(io->(JSON.print(io,x,4); write(io,'\n')))) for (old,x) in updates]
   written,errs=_write_files!(files,root; taken=p->"Det finnes allerede et arrangement på $p.")
  end
  isempty(errs) || (updates=empty(updates))
- code=_finish(opts,_correction_report(updates,written,changed,errs,get(form,"Kommentar","");notes),errs)
+ code=_finish(opts,_correction_report(updates,written,changed,errs,get(form,"Kommentar","");notes,author=get(opts,"author",nothing),before),errs)
  if code==0
   x=updates[1][2]; n=length(updates)
   t="$(_one_line(x["title"])) ($(_short_day(x))$(n>1 ? " og $(n-1) senere" : ""))"
@@ -176,7 +195,7 @@ function _main(args)
   elseif cmd in ("build","site") && k in ("title","subtitle"); opts[k]=v
   elseif cmd in ("build","site") && k=="submit-url"; opts["submit_url"]=v
   elseif cmd in ("build","site") && k=="correct-url"; opts["correct_url"]=v
-  elseif cmd=="from-issue" && k in ("root","issue-url","report","today","outputs") && !isempty(v); opts[k]=v
+  elseif cmd=="from-issue" && k in ("root","issue-url","report","today","outputs","author") && !isempty(v); opts[k]=v
   elseif cmd in ("build","site","geocode","validate") && k=="venues" && !isempty(v); venues=v
   elseif cmd=="geocode" && k=="retry" && isempty(v); retry=true
   else println(stderr,"unknown option $a\n"); print(stderr,USAGE); return 2 end

@@ -1,0 +1,9 @@
+[deps]
+JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
+TangoKalender = "8fa2004d-d644-4dc6-9815-18e81ae74980"
+WasmCodegen = "5b0f1d7e-3c2a-4e8b-9a61-7d2f4c8e1a93"
+WasmTarget = "9f3a1415-1112-405b-ae89-c61daf9872bd"
+
+[sources]
+TangoKalender = {path = ".."}
+WasmCodegen = {rev = "main", url = "https://github.com/JuliaWASM/WasmCodegen.jl"}

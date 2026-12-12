@@ -51,9 +51,10 @@ jobs:
         continue-on-error: true
         env:
           ISSUE_URL: ${{ github.event.issue.html_url }}
+          AUTHOR: ${{ github.event.issue.user.login }}
         run: >-
           julia --project=. -m TangoKalender from-issue "$RUNNER_TEMP/issue.md"
-          --issue-url="$ISSUE_URL" --report="$RUNNER_TEMP/report.md" --outputs="$GITHUB_OUTPUT"
+          --issue-url="$ISSUE_URL" --author="$AUTHOR" --report="$RUNNER_TEMP/report.md" --outputs="$GITHUB_OUTPUT"
       - name: Look up map positions for new addresses
         if: steps.convert.outcome == 'success'
         continue-on-error: true   # a map position is nice to have; never block the submission
@@ -73,6 +74,7 @@ jobs:
         if: steps.convert.outcome == 'success'
         env:
           ISSUE_URL: ${{ github.event.issue.html_url }}
+          AUTHOR: ${{ github.event.issue.user.login }}
           NUMBER: ${{ github.event.issue.number }}
           JULIA_PKG_USE_CLI_GIT: 'true'
         run: |
@@ -84,7 +86,7 @@ jobs:
           echo "::notice::main changed the same files during this run; reading the form again on the latest main"
           git reset --hard origin/main && git clean -fd -- events && git stash drop
           julia --project=. -e 'using Pkg; Pkg.instantiate()'
-          julia --project=. -m TangoKalender from-issue "$RUNNER_TEMP/issue.md" --issue-url="$ISSUE_URL" --report="$RUNNER_TEMP/report.md"
+          julia --project=. -m TangoKalender from-issue "$RUNNER_TEMP/issue.md" --issue-url="$ISSUE_URL" --author="$AUTHOR" --report="$RUNNER_TEMP/report.md"
           julia --project=. -m TangoKalender geocode events || true
           { cat "$RUNNER_TEMP/report.md"; printf '\nCloses #%s\n' "$NUMBER"; } > "$RUNNER_TEMP/pr-body.md"
       - name: Open or update pull request
