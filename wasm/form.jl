@@ -98,8 +98,8 @@ function build()
  trs=isnothing(other) && isnothing(es) ? nothing : TK.Translations(nb=lang=="en" ? other : nothing,en=lang=="en" ? nothing : other,es=es)
  venue=isempty(f[F_VENUE]) && isempty(f[F_ADDRESS]) ? nothing : TK.Venue(name=_opt(f[F_VENUE]),address=_opt(f[F_ADDRESS]),city=_opt(f[F_CITY]))
  isempty(f[F_VENUE]) && push!(p,"Sted: mangler"); isempty(f[F_ORG]) && push!(p,"Arrangør: mangler")
- # a new milonga names its DJ; «TBD» is fine when it isn't settled (stored events are not held to this)
- isnothing(BEFORE[]) && "milonga" in _list(f[F_TYPES]) && isempty(f[F_DJ]) && push!(p,"DJ: mangler – skriv «TBD» hvis det ikke er bestemt ennå")
+ # a new milonga names its DJ; «TBA» is fine when it isn't settled and is stored as written (decided 2026-12-12: enforced in this form only for now, perhaps in the intake later; stored events are not held to it)
+ isnothing(BEFORE[]) && "milonga" in _list(f[F_TYPES]) && isempty(f[F_DJ]) && push!(p,"DJ: mangler – skriv «TBA» hvis det ikke er bestemt ennå")
  series=_opt(f[F_SERIES])
  id=!isempty(f[F_ID]) ? f[F_ID] : isnothing(d) ? "" : "$(something(series,_slug(f[F_TITLE])))-$(TK._ymd_str(d))"
  e=TK.Event(id=id,title=f[F_TITLE],types=_list(f[F_TYPES]),status=_opt(f[F_STATUS]),series=series,start=start,end_=end_,venue=venue,

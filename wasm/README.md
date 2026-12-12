@@ -92,6 +92,10 @@ the JSON prefilled (for a new event; nothing is sent before that).
 - Reading the form's texts (`build` in `form.jl`) is written for the demo, since `set_field` needs regular
   expressions. So there is no capitals rule, no «TDJ» fix and no «2030» for a time here, and messages from `check`
   are in English.
+- Decided 2026-12-12: times are typed as 24-hour text («20:30», «2030», «kl. 20»; no AM/PM); no city field (the
+  robot fills in the site's city); a new milonga must name its DJ, and «TBA» is accepted and stored as written. The DJ
+  rule is enforced in this form only for now (the issue forms, the spreadsheet and JSON don't have it); adding it to
+  the intake is a later question.
 - `formtest.mjs` drives the module in Node, `domtest.mjs` runs the page's own script against a stand-in for the DOM.
   The JSON of a three-date series went through `events_from_json` without errors. **No browser has run the page.**
 
