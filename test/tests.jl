@@ -1768,3 +1768,43 @@ end
  @test only(er)=="Ukjent kolonne «Typo». Gyldige kolonner: $(join(TK.TABLE_COLUMNS,", "))."
 end
 include("scan_tests.jl")
+@testset "event form on legg-til.html" begin
+ TK=TangoKalender; T=Date(2026,12,1)
+ for l in TK.LANGS
+  h=TK.legg_til_html(;lang=l); @test occursin("id=\"f-form\"",h) && occursin("var TKF=",h) && occursin(TK.submit_form_url(),h)   # the form, and the GitHub form as the way out
+  cfg=JSON.parse(match(r"var TKF=(\{.*?\});\n",h)[1])
+  @test cfg["keys"]==[f.key for f in TK.form_fields()] && cfg["jsonUrl"]==TK.json_form_url() && cfg["lang"]==findfirst(==(l),TK.LANGS)-1
+  @test cfg["base"]==(l=="nb" ? "" : "../")*"skjema/" && all(!isempty,values(filter(p->p.first!="messages",cfg["T"])))
+ end
+ mktempdir() do d
+  TK.write_site(d,load_events(TREE);today=T)
+  @test all(f->isfile(joinpath(d,TK.FORM_DIR,f)),TK.FORM_FILES)
+  pages=[joinpath(r,f) for (r,_,fs) in walkdir(d) for f in fs if endswith(f,".html")]
+  @test sort([relpath(p,d) for p in pages if occursin("skjema/",read(p,String))])==sort([TK._prefix(l)*TK.ADD_PAGE for l in TK.LANGS])   # no other page knows the module
+  @test !occursin(r"<script[^>]*src=|<link[^>]*skjema",read(joinpath(d,TK.ADD_PAGE),String))    # and legg-til.html itself loads it from the script, on first use
+  node=Sys.which("node")
+  if isnothing(node); @info "node not found: the form's script and module are not run"
+  else
+   values=Dict("title-nb"=>"MILONGA PÅ LØKKA","date"=>"2027-01-15","start"=>"kl. 20","end"=>"0030","venue"=>"Løkka Dans","address"=>"Thorvald Meyers gate 1","org"=>"Løkka Tango",
+    "dj"=>"TDJ Ana","price"=>"150 kr","link"=>"x.no/m","r-count"=>"2")
+   run_(page,sc)=(out=IOBuffer(); p=run(pipeline(ignorestatus(`$node $(joinpath(@__DIR__,"js","form.mjs")) $d $page $(JSON.json(sc))`);stdout=out,stderr=devnull)); (p.exitcode,String(take!(out))))
+   code,out=run_(TK.ADD_PAGE,Dict("values"=>values,"types"=>["milonga"],"open"=>["rep"]))
+   if code==3; @info "this node can't run the form's module (WasmGC with exceptions, Node 24+): not compared with the package"
+   else
+    r=JSON.parse(out); @test code==0 && r["loadedBefore"]==0 && r["fetched"]==["skjema/skjema.wasm"] && isempty(r["problems"]) && !r["sendDisabled"]
+    # the same input through the package, natively: the committed module must agree (else rerun wasm/build.jl)
+    e=TK.Event(); F(k,v)=(e=TK.set_field(e,TK._field(k),v))
+    F("lang","nb"); F("title","MILONGA PÅ LØKKA"); F("types","milonga"); F("date","2027-01-15"); F("start_time","kl. 20"); F("end","0030"); F("venue.name","Løkka Dans")
+    F("venue.address","Thorvald Meyers gate 1"); F("organizer","Løkka Tango"); F("dj","TDJ Ana"); F("price_nok","150 kr"); F("link","x.no/m")
+    e=TK._put(TK._put(e,Val(:id),TK.form_id(e)),Val(:series),"milonga-pa-lokka")
+    evs=JSON.parse(r["json"]); want=JSON.parse(TK.event_text(e,String[k for k in TK.new_event_keys() if !TK._withfield(isnothing,e,k)]))
+    @test length(evs)==3 && evs[1]==want && [x["start"] for x in evs]==["2027-01-$(d)T20:00:00+01:00" for d in (15,22,29)]
+    @test startswith(r["sendUrl"],TK.json_form_url()*"&json=") && occursin("Milonga på Løkka",r["card"]) && occursin("♫ DJ Ana",r["card"])
+    @test any(n->n==["f-link","Lagret som «https://x.no/m» – sjekk at lenken virker."],r["notes"])
+    _,ev2=TK.events_from_json(r["json"];today=T) |> x->(x[2],x[1]); @test length(ev2)==3        # and the robot takes what the page sends
+    code,out=run_("es/"*TK.ADD_PAGE,Dict("values"=>Dict("title-nb"=>"Milonga")))
+    r=JSON.parse(out); @test code==0 && r["fetched"]==["../skjema/skjema.wasm"] && r["sendDisabled"] && "«Dato» mangler." in r["problems"] && occursin("Precio no indicado",r["card"])
+   end
+  end
+ end
+end

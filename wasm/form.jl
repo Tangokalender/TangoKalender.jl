@@ -1,4 +1,4 @@
-# Experimental: the form model behind wasm/demo/index.html. The module keeps the form's event; the page starts
+# The form model behind the form on legg-til.html (src/render/form.jl), compiled to assets/form/skjema.wasm by build.jl. The module keeps the form's event; the page starts
 # over (`begin_form`) and sets the fields one at a time (bytes in) after every change, then reads back the problems,
 # the card, the card against the stored event, the dates of a repeat rule and the JSON (bytes out). Everything about
 # events is the package's own code: `set_field` (the editors' form: dates, «2030», capitals, «TDJ Ana»), `check`,
@@ -75,6 +75,8 @@ set_repeat(f::Int32)::Int32=(1<=f<=8 && (REP[f]=_req()); Int32(0))
 clear()::Int32=(begin_form(); fill!(REP,""); BEFORE[]=nothing; Int32(0))
 "The page's date in Oslo, from the request (YYYY-MM-DD)."
 set_today()::Int32=(d=TK._ymd(_req()); isnothing(d) || (TODAY[]=d); Int32(0))
+"The site's city, from the request (for interface texts that name it)."
+set_city()::Int32=(TK.WASM_CITY[]=_req(); Int32(0))
 "The interface language: 0 nb, 1 en, 2 es."
 set_lang(l::Int32)::Int32=(TK.WASM_LANG[]=l==1 ? "en" : l==2 ? "es" : "nb"; l)
 
@@ -181,4 +183,4 @@ function repeat_state()::Int32
 end
 
 const ENTRIES=[(in_resize,(Int32,)),(in_set,(Int32,Int32)),(out_byte,(Int32,)),(begin_form,()),(set_field,(Int32,)),(set_id,()),(set_repeat,(Int32,)),(clear,()),
- (set_today,()),(set_lang,(Int32,)),(mark_before,()),(state,()),(repeat_state,())]
+ (set_today,()),(set_city,()),(set_lang,(Int32,)),(mark_before,()),(state,()),(repeat_state,())]

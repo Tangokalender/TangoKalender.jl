@@ -22,7 +22,7 @@ The first attempt, everything at once with JSON requests parsed into structs, ra
 
 Step 7 is the result that matters: the package's real `card_lines` (with `before=`, so changes come out as
 insertions and deletions), `_t` in nb/en/es, `_date_label` and `event_text` run in Node from one 133 KB (gzip)
-module plus WasmCodegen's 15 KB `julia.mjs`. `node wasm/demo.mjs` shows it.
+module plus WasmCodegen's 15 KB `julia.mjs`. 
 
 ## Findings
 
@@ -78,35 +78,42 @@ issue's author) adds «Sendt inn av» to the report, and the report previews the
 `src/render/term.jl`, the terminal card as markdown); several dates show the first card and a table of the fields
 that differ; corrections show the card with insertions and deletions next to the before/after table.
 
-## The demo page
+## The form on legg-til.html (since 2026-12-12)
 
-`julia --project=wasm wasm/build.jl` compiles `wasm/form.jl` and writes `wasm/demo/index.html`: one
-file with the module and WasmCodegen's JavaScript host inside, so it opens from disk. A form (language tick
-boxes, folded extra fields, a folded repeat panel), the card, the problems and the JSON; «Rette et som finnes» fills
-the form from the calendar's `events.json` and marks changes in the card. The button opens the JSON issue form with
-the JSON prefilled (for a new event; nothing is sent before that).
+The demo page became the form in `legg-til.html#skjema` (`src/render/form.jl`). `julia --project=wasm wasm/build.jl`
+compiles `wasm/form.jl` into `assets/form/skjema.wasm` (838 KB, about 230 KB gzip) and copies WasmCodegen's host
+`julia.mjs` (15 KB) beside it; both are committed, and `write_site` puts them in `skjema/` at the site root.
 
-- Since 2026-12-12 the form path of the package has no `Regex` (`src/scan.jl`), so the module is the package's own
-  code throughout: `set_field` (the editors' form: «16.10.2026», «kl. 20», «0030», the capitals rule, «TDJ Ana» →
-  «Ana», «150 kr», «x.no» → «https://x.no»), `check`, `card_lines`, `recurrence_dates`, `repeat_event`, `_t`,
-  `event_text`. `overrides.jl` now only replaces the ScopedValues. `form.jl` is plumbing plus this page's own rules:
-  date, start time, venue and organiser must be filled in, a new event can't be in the past, a new milonga names its DJ.
+- **Who pays for it:** only `legg-til.html` refers to the module, and its script fetches it on the first focus, click
+  or keystroke in the form, not on page load. Every other page, and a visitor who came for the spreadsheet or the AI
+  prompt, loads nothing extra. `legg-til.html` itself grew from about 33 KB to 54 KB (the form, its CSS and script).
+- **What runs:** the package's `set_field` (the editors' form: «16.10.2026», «kl. 20», «0030», the capitals rule,
+  «TDJ Ana» → «Ana», «150 kr», «x.no» → «https://x.no»), `check`, `card_lines`, `recurrence_dates`, `repeat_event`,
+  `_t`, `event_text`; the form path has no `Regex` (`src/scan.jl`). `form.jl` adds the page's rules: title, type, date,
+  start time, venue and organiser must be filled in, a new event can't be in the past, a new milonga names its DJ.
 - The page starts the form over and sets every field after each change (about 25 `set_field` calls), so the module
-  needs no rules about the order of edits. Messages from `set_field` are Norwegian; those from `check` are English.
-- With `set_field` the module is 832 KB (229 KB gzip), the page 1.1 MB; a build takes about 76 s.
+  needs no rules about the order of edits. Messages are Norwegian on all three language pages for now.
 - Decided 2026-12-12: times are typed as 24-hour text («20:30», «2030», «kl. 20»; no AM/PM); no city field (the
   robot fills in the site's city); a new milonga must name its DJ, and «TBA» is accepted and stored as written. The DJ
   rule is enforced in this form only for now (the issue forms, the spreadsheet and JSON don't have it); adding it to
   the intake is a later question.
-- `formtest.mjs` drives the module in Node, `domtest.mjs` runs the page's own script against a stand-in for the DOM.
-  The JSON of a three-date series went through `events_from_json` without errors. **No browser has run the page.**
+- Not there yet: correcting an existing event (the robot has no JSON route for corrections); an event of the
+  calendar can be used as the template of a new one. `[texts]` overrides from `site.toml` don't reach the module.
+- Tested in Node only (`test/js/form.mjs` runs the page script against a stand-in for the DOM and compares the
+  module with native Julia; Node 24+). **No browser has run it from here.** To try it, serve a built site over HTTP
+  (a module can't be fetched from `file://`):
 
-## Running it
+```sh
+julia --project=. -m TangoKalender site test/fixtures/site/events wasm/site --site=test/fixtures/site/site.toml
+cd wasm/site && python3 -m http.server 8000      # then http://localhost:8000/legg-til.html
+```
+
+## Running the first experiments
 
 ```sh
 julia --project=wasm -e 'using Pkg; Pkg.instantiate()'
-julia --project=wasm wasm/step.jl 7            # → wasm/step7-codegen.wasm and julia.mjs (WasmCodegen's host)
-node wasm/demo.mjs
+julia --project=wasm wasm/step.jl 2            # → wasm/step2-codegen.wasm and wasm/julia.mjs (WasmCodegen's host)
+node wasm/run.mjs wasm/step2-codegen.wasm dates_text 10 6
 julia --project=wasm wasm/step.jl 2 target     # WasmTarget; wasm/run.mjs then needs wt-helper.b64: the base64
 node wasm/run.mjs wasm/step2-target.wasm dates_text 10 6   # module in WasmTarget's test/runner.jl ('AGFzbQ…')
 ```

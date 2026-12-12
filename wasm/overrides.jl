@@ -4,7 +4,8 @@
 @eval TangoKalender begin
  const WASM_LANG=Ref("nb")
  _lang()=WASM_LANG[]
- site_city()="Oslo"
+ const WASM_CITY=Ref("")
+ site_city()=WASM_CITY[]
  function _t(key,args...)
   t=_T[key]; l=_lang(); s=l=="en" ? t.en : l=="es" ? t.es : t.nb
   occursin("{city}",s) && (s=replace(s,"{city}"=>site_city()))

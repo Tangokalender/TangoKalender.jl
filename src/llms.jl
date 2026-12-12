@@ -155,6 +155,7 @@ function _write_site(dir::AbstractString, events; today::Date=Dates.today(), kwa
  wr(AI_PAGE,for_ki_redirect_html()); wr("llms.txt",llms_txt())
  wr(TEMPLATE_CSV,table_template_csv())
  wr(EDIT_DEMO,read(EDIT_DEMO_FILE,String))   # the animated terminal on legg-til.html#kommandolinje
+ for f in FORM_FILES; wr(joinpath(FORM_DIR,f),read(joinpath(FORM_ASSETS,f))); end   # the form's module; only legg-til.html fetches it, on first use
  cp(something(SITE[].og_image,OG_IMAGE_FILE),joinpath(dir,"og-image.png");force=true); push!(files,joinpath(dir,"og-image.png"))
  for f in ICON_FILES; cp(joinpath(something(SITE[].icons,ICONS_DIR),f),joinpath(dir,f);force=true); push!(files,joinpath(dir,f)); end
  wr(joinpath("schema","tango-event.schema.json"),_site_schema(SCHEMA_FILE))
