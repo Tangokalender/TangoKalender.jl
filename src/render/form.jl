@@ -21,7 +21,7 @@ _strings!(
  "form.type"=>("Type","Type","Tipo"),"form.type.hint"=>("én eller flere","one or more","uno o más"),
  "form.date"=>("Dato","Date","Fecha"),"form.start"=>("Starttid","Start time","Hora de inicio"),"form.start.hint"=>("24-timers","24-hour","24 horas"),
  "form.end"=>("Sluttid","End time","Hora de fin"),"form.end.hint"=>("etter midnatt er greit","after midnight is fine","después de medianoche está bien"),
- "form.venue"=>("Sted","Venue","Lugar"),"form.address"=>("Adresse","Address","Dirección"),"form.org"=>("Arrangør","Organiser","Organiza"),
+ "form.venue"=>("Sted","Venue","Lugar"),"form.address"=>("Adresse","Address","Dirección"),"form.city"=>("Poststed","Town","Localidad"),"form.org"=>("Arrangør","Organiser","Organiza"),
  "form.dj.hint"=>("skriv TBA hvis det ikke er bestemt ennå","write TBA if it isn't settled yet","escribí TBA si todavía no está definido"),
  "form.price"=>("Pris (kr)","Price (NOK)","Precio (NOK)"),"form.price.hint"=>("tom hvis ikke klar","empty if not settled","vacío si no está definido"),
  "form.link"=>("Lenke","Link","Enlace"),"form.link.hint"=>("arrangementets egen side, hvis det har en","the event's own page, if it has one","la página del evento, si tiene"),
@@ -102,9 +102,9 @@ const _FORM_CSS=""".tkf{display:grid;grid-template-columns:minmax(0,1fr);gap:14p
 .tkf input[type=text],.tkf input[type=date],.tkf input[type=number],.tkf input[type=search],.tkf select,.tkf textarea{width:100%;padding:8px 9px;border:1px solid #bfb3a8;border-radius:6px;font:inherit;background:#fff;color:inherit}
 .tkf textarea{min-height:76px;resize:vertical}.tkf input:focus,.tkf select:focus,.tkf textarea:focus{outline:2px solid var(--wine);outline-offset:1px}
 .tkf-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 12px;align-items:end}
-.tkf-when{grid-template-columns:repeat(2,minmax(0,1fr))}.tkf-when>:first-child{grid-column:1/-1}
-@media(min-width:900px){#skjema{margin-inline:calc((788px - min(1280px,100vw - 48px))/2)}}
-@media(min-width:1200px){.tkf-when{grid-template-columns:1.2fr 1fr 1fr}.tkf-when>:first-child{grid-column:auto}}
+.tkf-when{grid-template-columns:repeat(2,minmax(0,1fr))}.tkf-where{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.tkf-where>:first-child{grid-column:1/-1}.tkf-when>:first-child{grid-column:1/-1}
+@media(min-width:900px){main,.hero .wrap{max-width:1312px}}
+@media(min-width:1200px){.tkf-when{grid-template-columns:1.2fr 1fr 1fr}.tkf-when>:first-child,.tkf-where>:first-child{grid-column:auto}.tkf-where{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,.7fr)}}
 .tkf-pills{display:flex;flex-wrap:wrap;gap:6px}.tkf-pills label{margin:0;font-weight:500;font-size:.85rem;border:1px solid #bfb3a8;border-radius:999px;padding:4px 11px;cursor:pointer;background:#fff;user-select:none}
 .tkf-pills input{position:absolute;opacity:0;pointer-events:none}.tkf-pills label:has(input:checked){background:var(--wine);border-color:var(--wine);color:#fff}
 .tkf-pills label:has(input:focus-visible){outline:2px solid var(--wine);outline-offset:2px}
@@ -162,7 +162,7 @@ $(texts("title","input"))
 <label>$(_esc(t("form.type")))$(_hint("form.type.hint"))</label><div class="tkf-pills" id="f-types">$(_form_pills("type",types))</div>
 <div class="tkf-row tkf-when"><div><label for="f-date">$(_esc(t("form.date")))</label><input type="date" id="f-date"></div>
 $(_form_input("start",t("form.start"),t("form.start.hint");attrs=" inputmode=\"numeric\" placeholder=\"20:00\" maxlength=\"9\""))$(_form_input("end",t("form.end"),t("form.end.hint");attrs=" inputmode=\"numeric\" placeholder=\"01:00\" maxlength=\"9\""))</div>
-<div class="tkf-row">$(_form_input("venue",t("form.venue")))$(_form_input("address",t("form.address")))</div>
+<div class="tkf-row tkf-where">$(_form_input("venue",t("form.venue")))$(_form_input("address",t("form.address")))$(_form_input("city",t("form.city");attrs=" value=\"$(_esc(site_city()))\""))</div>
 <div id="f-djbox" class="hidden">$(_form_input("dj","DJ",t("form.dj.hint")))</div>
 <div class="tkf-row">$(_form_input("org",t("form.org")))$(_form_input("price",t("form.price"),t("form.price.hint");attrs=" inputmode=\"numeric\""))</div>
 $(texts("desc","textarea"))
@@ -233,7 +233,7 @@ function push(){
  setField('types',checked($('types')));setField('music_style',checked($('music')));
  setField('date',val('date'));setField('start_time',val('start'));
  setField('end',[val('enddate'),val('end')].filter(Boolean).join(' '));   // «TT:MM», «ÅÅÅÅ-MM-DD» or both
- setField('venue.name',val('venue'));setField('venue.address',val('address'));
+ setField('venue.name',val('venue'));setField('venue.address',val('address'));setField('venue.city',val('city')||C.city);
  setField('organizer',val('org'));setField('dj',val('dj'));setField('teachers',val('teachers'));
  setField('price_nok',val('price'));setField('pay_what_you_can',$('pwyc').checked?'ja':'');
  setField('student_price_nok',val('student'));setField('class_price_nok',val('class'));
@@ -278,7 +278,7 @@ function update(){
  Array.prototype.forEach.call(form.querySelectorAll('.tkf-note'),function(n){n.parentNode.removeChild(n)});   // what was stored differently from what was typed, under its field
  var l=langs(),main=mainLang(l),other=main==='nb'?'en':'nb';
  var control={title:'title-'+main,description:'desc-'+main,other_title:'title-'+other,other_description:'desc-'+other,es_title:'title-es',es_description:'desc-es',
-  'venue.name':'venue','venue.address':'address',organizer:'org',dj:'dj',link:'link',flyer_url:'flyer'};
+  'venue.name':'venue','venue.address':'address','venue.city':'city',organizer:'org',dj:'dj',link:'link',flyer_url:'flyer'};
  for(var i=0;i+1<last.notes.length;i+=2){
   var at=control[last.notes[i]]&&$(control[last.notes[i]]);if(!at)continue;
   var n=document.createElement('div');n.className='tkf-note';n.textContent=last.notes[i+1];at.parentNode.insertBefore(n,at.nextSibling);
@@ -318,7 +318,7 @@ function fill(e,fix){
  Array.prototype.forEach.call(form.querySelectorAll('input[name=f-type]'),function(i){i.checked=(e.types||[]).indexOf(i.value)>=0});
  Array.prototype.forEach.call(form.querySelectorAll('input[name=f-music]'),function(i){i.checked=(e.music_style||[]).indexOf(i.value)>=0});
  $('date').value='';$('enddate').value='';$('start').value=s.length>10?s.slice(11,16):'';$('end').value=en.length>10?en.slice(11,16):'';
- $('venue').value=v.name||'';$('address').value=v.address||'';$('org').value=e.organizer||'';$('dj').value='';$('teachers').value=(e.teachers||[]).join(', ');
+ $('venue').value=v.name||'';$('address').value=v.address||'';$('city').value=v.city||C.city;$('org').value=e.organizer||'';$('dj').value='';$('teachers').value=(e.teachers||[]).join(', ');
  $('price').value=e.price_nok==null?'':e.price_nok;$('student').value=e.student_price_nok==null?'':e.student_price_nok;$('class').value=e.class_price_nok==null?'':e.class_price_nok;
  $('pwyc').checked=e.pay_what_you_can===true;$('link').value='';$('flyer').value='';
  if((e.teachers||[]).length||e.student_price_nok!=null||e.class_price_nok!=null||(e.music_style||[]).length)$('more').open=true;

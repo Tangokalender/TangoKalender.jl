@@ -1801,13 +1801,17 @@ include("correction_json_tests.jl")
     # the same input through the package, natively: the committed module must agree (else rerun wasm/build.jl)
     e=TK.Event(); F(k,v)=(e=TK.set_field(e,TK._field(k),v))
     F("lang","nb"); F("title","MILONGA PÅ LØKKA"); F("types","milonga"); F("date","2027-01-15"); F("start_time","kl. 20"); F("end","0030"); F("venue.name","Løkka Dans")
-    F("venue.address","Thorvald Meyers gate 1"); F("organizer","Løkka Tango"); F("dj","TDJ Ana"); F("price_nok","150 kr"); F("link","x.no/m")
+    F("venue.address","Thorvald Meyers gate 1"); F("venue.city",TK.site_city()); F("organizer","Løkka Tango"); F("dj","TDJ Ana"); F("price_nok","150 kr"); F("link","x.no/m")
     e=TK._put(TK._put(e,Val(:id),TK.form_id(e)),Val(:series),"milonga-pa-lokka")
     evs=JSON.parse(r["json"]); want=JSON.parse(TK.event_text(e,String[k for k in TK.new_event_keys() if !TK._withfield(isnothing,e,k)]))
     @test length(evs)==3 && evs[1]==want && [x["start"] for x in evs]==["2027-01-$(d)T20:00:00+01:00" for d in (15,22,29)]
     @test startswith(r["sendUrl"],TK.json_form_url()*"&json=") && occursin("Milonga på Løkka",r["card"]) && occursin("♫ DJ Ana",r["card"])
     @test any(n->n==["f-link","Lagret som «https://x.no/m» – sjekk at lenken virker."],r["notes"])
     _,ev2=TK.events_from_json(r["json"];today=T) |> x->(x[2],x[1]); @test length(ev2)==3        # and the robot takes what the page sends
+    # a venue just outside the city: the town can be changed (the site's city is the default)
+    code,out=run_(TK.ADD_PAGE,Dict("values"=>merge(values,Dict("city"=>"Oppegård")),"types"=>["milonga"]))
+    r=JSON.parse(out); @test code==0 && isempty(r["problems"]) && JSON.parse(r["json"])["venue"]["city"]=="Oppegård"
+    @test TK.events_from_json(r["json"];today=T)[1][1]["venue"]["city"]=="Oppegård"
     code,out=run_("es/"*TK.ADD_PAGE,Dict("values"=>Dict("title-nb"=>"Milonga")))
     r=JSON.parse(out); @test code==0 && r["fetched"]==["../skjema/skjema.wasm"] && r["sendDisabled"] && "Falta «Fecha»." in r["problems"] && "«Tipo»: elegí al menos uno." in r["problems"] && occursin("Precio no indicado",r["card"])
     code,out=run_("en/"*TK.ADD_PAGE,Dict("values"=>merge(values,Dict("title-nb"=>"TaNgo MiLonga","start"=>"8 pm","link"=>"x.no/m")),"types"=>["milonga"]))

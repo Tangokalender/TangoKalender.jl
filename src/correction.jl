@@ -133,6 +133,11 @@ function apply_correction(f::AbstractDict, root::AbstractString; today::Date=Dat
  if !isempty(_checked(t))   # no box ticked = unchanged
   v,e=_parse_field("Type",t); isnothing(e) ? (Set(v)!=Set(_types(orig)) && (ch["Type"]=v)) : err(e)
  end
+ by=get_("By")   # the venue's town: not in the issue form (the site's city is the default); the JSON route can change it
+ if !isempty(by)
+  by,n=_caps_normalize("By",by;kind=:name); isnothing(n) || n in notes || push!(notes,n)
+  ov=get(orig,"venue",nothing); by==_s(ov isa AbstractDict ? get(ov,"city",nothing) : nothing) || (ch["By"]=by)
+ end
  m=get_("Musikk")
  if m=="-"   # no style any more (the boxes of the issue form can't say this; the JSON route can)
   isempty(something(get(orig,"music_style",nothing),Any[])) || (ch["Musikk"]=Any[])
@@ -184,9 +189,9 @@ function apply_correction(f::AbstractDict, root::AbstractString; today::Date=Dat
   if haskey(ch,"Pris (kr)")   # (price, pay_what_you_can), or `nothing` to clear both
    p,pwyc=something(ch["Pris (kr)"],(nothing,false)); x["price_nok"]=p; x=_set_pwyc(x,pwyc)
   end
-  if haskey(ch,"Sted") || haskey(ch,"Adresse")
+  if haskey(ch,"Sted") || haskey(ch,"Adresse") || haskey(ch,"By")
    v=get(x,"venue",nothing); v isa AbstractDict || (v=JSON.Object{String,Any}("name"=>nothing,"address"=>nothing,"city"=>site_city()))
-   haskey(ch,"Sted") && (v["name"]=ch["Sted"]); haskey(ch,"Adresse") && (v["address"]=ch["Adresse"]); x["venue"]=v
+   haskey(ch,"Sted") && (v["name"]=ch["Sted"]); haskey(ch,"Adresse") && (v["address"]=ch["Adresse"]); haskey(ch,"By") && (v["city"]=ch["By"]); x["venue"]=v
   end
   if haskey(ch,"Dato") || haskey(ch,"Starttid") || haskey(ch,"Sluttid") || haskey(ch,"Sluttdato")
    olds=Date(first(_s(e["start"]),10)); d=get(ch,"Dato",olds)
@@ -218,6 +223,7 @@ function apply_correction(f::AbstractDict, root::AbstractString; today::Date=Dat
  isempty(errs) || return none
  a,b=_display(orig),_display(updates[1][2])
  changed=[(lbl,a[lbl],b[lbl]) for lbl in CORRECTION_FIELDS if haskey(a,lbl) && a[lbl]!=b[lbl]]
+ if haskey(ch,"By"); ov=get(orig,"venue",nothing); push!(changed,("By",_s(ov isa AbstractDict ? get(ov,"city",nothing) : nothing),ch["By"])); end
  (updates,errs,changed)
 end
 """
@@ -246,6 +252,8 @@ function _correction_form(orig,new; series::Bool=false, consent::Bool=true, comm
  f["Type"]=join(("- [x] $t" for t in _types(new)),"\n")
  ma,mb=(collect(something(get(e,"music_style",nothing),Any[])) for e in (orig,new))
  Set(ma)==Set(mb) || (f["Musikk"]=isempty(mb) ? "-" : join(("- [x] $m" for m in mb),"\n"))
+ city(e)=(v=get(e,"venue",nothing); _s(v isa AbstractDict ? get(v,"city",nothing) : nothing))
+ isempty(city(new)) || city(new)==(isempty(city(orig)) ? site_city() : city(orig)) || (f["By"]=city(new))   # no city stored = the site's
  cancelled(e)=_s(get(e,"status",nothing))=="cancelled"
  cancelled(orig)==cancelled(new) || (f["Status"]=cancelled(new) ? "Avlyst" : "Gjennomføres")
  _textlang(orig)==_textlang(new) || (f["Tekstspråk"]=LANG_NAME[_textlang(new)])

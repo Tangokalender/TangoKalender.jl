@@ -48,7 +48,7 @@ end
 function _kept(e::TK.Event, k::String)
  v=e.venue; ts=e.translations; o=isnothing(ts) ? nothing : TK._other_lang(e)=="en" ? ts.en : ts.nb; es=isnothing(ts) ? nothing : ts.es
  x=k=="title" ? e.title : k=="description" ? e.description : k=="organizer" ? e.organizer : k=="dj" ? e.dj : k=="link" ? e.link :
-  k=="flyer_url" ? e.flyer_url : k=="venue.name" ? (isnothing(v) ? nothing : v.name) : k=="venue.address" ? (isnothing(v) ? nothing : v.address) :
+  k=="flyer_url" ? e.flyer_url : k=="venue.name" ? (isnothing(v) ? nothing : v.name) : k=="venue.address" ? (isnothing(v) ? nothing : v.address) : k=="venue.city" ? (isnothing(v) ? nothing : v.city) :
   k=="other_title" ? (isnothing(o) ? nothing : o.title) : k=="other_description" ? (isnothing(o) ? nothing : o.description) :
   k=="es_title" ? (isnothing(es) ? nothing : es.title) : k=="es_description" ? (isnothing(es) ? nothing : es.description) : nothing
  something(x,"")

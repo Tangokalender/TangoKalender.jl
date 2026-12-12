@@ -93,8 +93,8 @@ compiles `wasm/form.jl` into `assets/form/skjema.wasm` (880 KB, about 240 KB gzi
   start time, venue and organiser must be filled in, a new event can't be in the past, a new milonga names its DJ.
 - The page starts the form over and sets every field after each change (about 25 `set_field` calls), so the module
   needs no rules about the order of edits. Messages and field names follow the page's language (nb, en, es).
-- Decided 2026-12-12: times are typed as 24-hour text («20:30», «2030», «kl. 20»; no AM/PM); no city field (the
-  robot fills in the site's city); a new milonga must name its DJ, and «TBA» is accepted and stored as written. The DJ
+- Decided 2026-12-12: times are typed as 24-hour text («20:30», «2030», «kl. 20»; no AM/PM); the town of the venue is pre-filled with the site's city and can be changed (venues just outside
+  it are allowed; the moderators decide what is too far away); a new milonga must name its DJ, and «TBA» is accepted and stored as written. The DJ
   rule is enforced in this form only for now (the issue forms, the spreadsheet and JSON don't have it); adding it to
   the intake is a later question.
 - **Corrections (since 2026-12-12):** «Rett opp» on an upcoming event's page opens `legg-til.html?rett=<id>#skjema`.
@@ -110,7 +110,7 @@ compiles `wasm/form.jl` into `assets/form/skjema.wasm` (880 KB, about 240 KB gzi
   (a module can't be fetched from `file://`):
 
 ```sh
-julia --project=. -m TangoKalender site test/fixtures/site/events wasm/site --site=test/fixtures/site/site.toml
+julia --project=. -m TangoKalender site test/fixtures/site/events wasm/site --site=test/fixtures/site/site.toml --venues=test/fixtures/site/venues.json
 cd wasm/site && python3 -m http.server 8000      # then http://localhost:8000/legg-til.html
 ```
 

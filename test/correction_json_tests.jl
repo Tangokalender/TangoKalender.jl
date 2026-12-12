@@ -21,6 +21,9 @@
   @test all(n[k]==e[k] for k in ("id","series","source","source_url","first_seen","published_date","video","title","start","end","venue"))
   x=sub(e); x["music_style"]=String[]; x["dj"]=nothing; n=TK.apply_json_correction(corr(x),root;today=T)[1][1][2]
   @test isempty(n["music_style"])==true && isnothing(n["dj"])
+  # the town of the venue (not in the issue form): changed by the form on the site, the rest of the venue kept
+  x=sub(e); x["venue"]["city"]="Oppegård"; u,errs,ch=TK.apply_json_correction(corr(x),root;today=T)
+  @test isempty(errs) && u[1][2]["venue"]==merge(e["venue"],Dict("city"=>"Oppegård")) && ch==[("By",e["venue"]["city"],"Oppegård")]
   # this and later dates of the series: later dates get the change and keep what is their own
   x=sub(e); x["venue"]["name"]="Nytt Sted"
   u,errs,_=TK.apply_json_correction(corr(x;scope="series"),root;today=T)
