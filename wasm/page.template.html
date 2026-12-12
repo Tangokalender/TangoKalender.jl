@@ -93,13 +93,14 @@ footer{color:var(--muted);font-size:.8rem;padding:0 16px 30px;max-width:1180px;m
   <div class="pills" id="types"></div>
   <div class="row">
    <div><label for="date">Dato</label><input type="date" id="date"></div>
-   <div><label for="start">Starttid</label><input type="time" id="start"></div>
-   <div><label for="end">Sluttid <small>etter midnatt er greit</small></label><input type="time" id="end"></div>
+   <div><label for="start">Starttid <small>24-timers</small></label><input type="text" id="start" inputmode="numeric" placeholder="20:00" maxlength="9" autocomplete="off"></div>
+   <div><label for="end">Sluttid <small>etter midnatt er greit</small></label><input type="text" id="end" inputmode="numeric" placeholder="01:00" maxlength="9" autocomplete="off"></div>
   </div>
   <div class="row">
    <div><label for="venue">Sted</label><input type="text" id="venue"></div>
    <div><label for="address">Adresse</label><input type="text" id="address"></div>
   </div>
+  <div id="djbox" class="hidden"><label for="dj">DJ <small>skriv TBD hvis det ikke er bestemt ennå</small></label><input type="text" id="dj"></div>
   <div class="row">
    <div><label for="org">Arrangør</label><input type="text" id="org"></div>
    <div><label for="price">Pris (kr) <small>tom hvis ikke klar</small></label><input type="number" id="price" min="0" step="1" inputmode="numeric"></div>
@@ -111,11 +112,8 @@ footer{color:var(--muted);font-size:.8rem;padding:0 16px 30px;max-width:1180px;m
  </section>
 
  <details class="box" id="more">
-  <summary>Flere opplysninger <span class="hint">DJ, lærere, musikk, studentpris, flere dager …</span></summary>
-  <div class="row">
-   <div><label for="dj">DJ</label><input type="text" id="dj"></div>
-   <div><label for="teachers">Lærere <small>skilt med komma</small></label><input type="text" id="teachers"></div>
-  </div>
+  <summary>Flere opplysninger <span class="hint">lærere, musikk, studentpris, flere dager …</span></summary>
+  <label for="teachers">Lærere <small>skilt med komma</small></label><input type="text" id="teachers">
   <label>Musikk <small>bare hvis arrangøren sier det</small></label>
   <div class="pills" id="music"></div>
   <div class="row">
@@ -123,10 +121,7 @@ footer{color:var(--muted);font-size:.8rem;padding:0 16px 30px;max-width:1180px;m
    <div><label for="class">Kurspris (kr)</label><input type="number" id="class" min="0" step="1"></div>
   </div>
   <div class="pills" style="margin-top:10px"><label><input type="checkbox" id="pwyc">Betal det du kan <span class="hint">&nbsp;(prisen er da et forslag)</span></label></div>
-  <div class="row">
-   <div><label for="enddate">Sluttdato <small>bare over flere dager</small></label><input type="date" id="enddate"></div>
-   <div><label for="city">By</label><input type="text" id="city"></div>
-  </div>
+  <label for="enddate">Sluttdato <small>bare over flere dager</small></label><input type="date" id="enddate">
   <label for="flyer">Flyer <small>lenke til bildet</small></label><input type="url" id="flyer" placeholder="https://">
   <div class="pills" style="margin-top:10px" id="cancelrow"><label><input type="checkbox" id="cancelled">Avlyst</label></div>
  </details>
@@ -211,7 +206,8 @@ function push() {
   setField(F.otitle, l[other] ? v('title-' + other) : ''); setField(F.odesc, l[other] ? v('desc-' + other) : '');
   setField(F.estitle, l.es ? v('title-es') : ''); setField(F.esdesc, l.es ? v('desc-es') : '');
   setField(F.types, checked($('types'))); setField(F.music, checked($('music')));
-  for (const k of ['date', 'start', 'end', 'enddate', 'venue', 'address', 'city', 'org', 'dj', 'teachers', 'price', 'student', 'class', 'link', 'flyer']) setField(F[k], v(k));
+  for (const k of ['date', 'start', 'end', 'enddate', 'venue', 'address', 'org', 'dj', 'teachers', 'price', 'student', 'class', 'link', 'flyer']) setField(F[k], v(k));
+  setField(F.city, before && before.venue ? (before.venue.city || '') : '');   // no field: the robot fills in the site's city
   setField(F.pwyc, $('pwyc').checked ? 'ja' : '');
   setField(F.status, before ? ($('cancelled').checked ? 'cancelled' : (before.status || 'scheduled')) : '');
   setField(F.id, before ? before.id : ''); setField(F.series, before ? (before.series || '') : '');
@@ -282,14 +278,18 @@ function fill(e) {   // an existing event (stored format) into the form
   const nextDay = en && s && new Date(en.slice(0, 10)) - new Date(s.slice(0, 10)) === 864e5 && en.length > 10 && s.length > 10 && en.slice(11, 16) <= s.slice(11, 16);
   $('enddate').value = en && en.slice(0, 10) !== s.slice(0, 10) && !nextDay ? en.slice(0, 10) : '';
   const v = e.venue || {};
-  $('venue').value = v.name || ''; $('address').value = v.address || ''; $('city').value = v.city || '';
+  $('venue').value = v.name || ''; $('address').value = v.address || '';
   $('org').value = e.organizer || ''; $('dj').value = e.dj || ''; $('teachers').value = (e.teachers || []).join(', ');
   $('price').value = e.price_nok ?? ''; $('student').value = e.student_price_nok ?? ''; $('class').value = e.class_price_nok ?? '';
   $('pwyc').checked = e.pay_what_you_can === true; $('link').value = e.link || ''; $('flyer').value = e.flyer_url || '';
   $('cancelled').checked = e.status === 'cancelled';
   showLangs();
 }
-function showLangs() { const l = langs(); for (const el of document.querySelectorAll('[data-lang]')) el.classList.toggle('hidden', !l[el.dataset.lang]); }
+function showLangs() {
+  const l = langs(); for (const el of document.querySelectorAll('[data-lang]')) el.classList.toggle('hidden', !l[el.dataset.lang]);
+  $('djbox').classList.toggle('hidden', !(checked($('types')).split(',').includes('milonga') || $('dj').value));   // DJ: with milongas
+}
+function setPreview(n) { x.set_lang(n); for (const o of document.querySelectorAll('[data-ui]')) o.setAttribute('aria-pressed', +o.dataset.ui === n); }
 function setMode(edit) {
   $('picker').classList.toggle('hidden', !edit); $('cancelrow').classList.toggle('hidden', !edit);
   if (!edit) { before = null; x.clear(); put(osloToday()); x.set_today(); fill({}); $('l-nb').checked = true; showLangs(); update(); }
@@ -297,7 +297,7 @@ function setMode(edit) {
 }
 function pick(e) {
   before = e; x.clear(); put(osloToday()); x.set_today(); fill(e); push(); x.mark_before();
-  if (e.dj || (e.teachers || []).length || e.student_price_nok != null || e.class_price_nok != null || e.flyer_url || (e.music_style || []).length) $('more').open = true;
+  if ((e.teachers || []).length || e.student_price_nok != null || e.class_price_nok != null || e.flyer_url || (e.music_style || []).length) $('more').open = true;
   $('rep').open = false; update(); $('title-nb').scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 function search() {
@@ -315,12 +315,16 @@ async function main() {
   try { ({ instance: { exports: x } } = await instantiate(bytes)); }
   catch (e) { return fatal('Modulen kunne ikke startes i denne nettleseren (trenger WasmGC: Chrome/Edge 119+, Firefox 120+, Safari 18.2+). ' + e); }
   put(osloToday()); x.set_today();
-  document.querySelector('main').addEventListener('input', (ev) => { if (ev.target.id !== 'q') { showLangs(); update(); } });
+  document.querySelector('main').addEventListener('input', (ev) => {
+    if (ev.target.id === 'q') return;
+    const m = /^(?:title|desc)-(nb|en|es)$/.exec(ev.target.id);   // typing a text shows the preview in that text's language
+    if (m) setPreview(['nb', 'en', 'es'].indexOf(m[1]));
+    showLangs(); update();
+  });
   $('rep').addEventListener('toggle', update);
   for (const r of document.querySelectorAll('input[name=mode]')) r.addEventListener('change', () => setMode(r.value === 'edit' && r.checked));
   $('q').addEventListener('input', search);
-  for (const b of document.querySelectorAll('[data-ui]')) b.onclick = () => {
-    x.set_lang(+b.dataset.ui); for (const o of document.querySelectorAll('[data-ui]')) o.setAttribute('aria-pressed', o === b); update(); };
+  for (const b of document.querySelectorAll('[data-ui]')) b.onclick = () => { setPreview(+b.dataset.ui); update(); };
   $('copy').onclick = async () => { await navigator.clipboard.writeText($('json').textContent); $('sendnote').textContent = 'Kopiert.'; };
   $('send').onclick = async () => {
     if (!$('send').dataset.url.includes('&json=')) { try { await navigator.clipboard.writeText($('json').textContent); } catch (e) { /* the user can copy from the box */ } }

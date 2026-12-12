@@ -44,11 +44,26 @@ _opt(s::String)=isempty(s) ? nothing : s
 _list(s::String)=String[String(strip(x)) for x in split(s,',') if !isempty(strip(x))]
 _optlist(s::String)=(v=_list(s); isempty(v) ? nothing : v)
 _int(s::String,what::String,p::Vector{String})=isempty(s) ? nothing : (v=tryparse(Int,s); isnothing(v) && push!(p,"$what: «$s» er ikke et helt tall"); v)
-"`(h, m)` of «HH:MM» (what `<input type=time>` gives), or nothing."
-function _hm(s::String)
- (ncodeunits(s)==5 && TK._digs(s,1,2) && TK._at(s,3,':') && TK._digs(s,4,2)) || return nothing
- h=TK._num(s,1,2); m=TK._num(s,4,2); h<=23 && m<=59 ? (h,m) : nothing
+"""
+`(h, m)` of a 24-hour time as people type it, like `_time` (issue.jl): «20:30», «20.30», «2030», «930», «20», with
+or without «kl.» in front; nothing for anything else (also «8 pm»).
+"""
+function _hm(s0::String)
+ s=lowercase(s0); startswith(s,"kl") && (s=String(lstrip(SubString(s,3),['.',' '])))
+ ds=UInt8[]; sep=0
+ for (i,c) in enumerate(codeunits(s))
+  if 0x30<=c<=0x39; push!(ds,c-0x30)
+  elseif (c==UInt8(':') || c==UInt8('.')) && sep==0 && 1<=length(ds)<=2; sep=length(ds)
+  else return nothing end
+ end
+ n=length(ds); h=0; m=0
+ if sep>0; n-sep==2 || return nothing; for d in ds[1:sep]; h=10h+d; end; m=10*ds[n-1]+ds[n]
+ elseif n in (1,2); for d in ds; h=10h+d; end
+ elseif n in (3,4); for d in ds[1:n-2]; h=10h+d; end; m=10*ds[n-1]+ds[n]
+ else return nothing end
+ h<=23 && m<=59 ? (Int(h),Int(m)) : nothing
 end
+const _TIME_HELP="er ikke et klokkeslett (24-timers klokke, f.eks. 20:30)"
 "The slug of a title, as `_slug` (issue.jl) for the letters Norwegian, English and Spanish titles have."
 function _slug(s::String)
  io=IOBuffer(); dash=false
@@ -68,11 +83,12 @@ function build()
  start=""; end_=nothing
  if !isnothing(d)
   st=_hm(f[F_START]); en=_hm(f[F_END]); last=isempty(f[F_ENDDATE]) ? nothing : TK._ymd(f[F_ENDDATE])
-  isempty(f[F_START]) || !isnothing(st) || push!(p,"Starttid: «$(f[F_START])» er ikke et klokkeslett")
+  isempty(f[F_START]) || !isnothing(st) || push!(p,"Starttid: «$(f[F_START])» $_TIME_HELP")
+  isempty(f[F_END]) || !isnothing(en) || push!(p,"Sluttid: «$(f[F_END])» $_TIME_HELP")
   isempty(f[F_ENDDATE]) || !isnothing(last) || push!(p,"Sluttdato: «$(f[F_ENDDATE])» er ikke en dato")
   !isnothing(last) && last<d && (push!(p,"Sluttdato: er før Dato"); last=nothing)
   start=isnothing(st) ? TK._ymd_str(d) : TK._stamp_at(d,st[1],st[2])
-  isnothing(st) && isnothing(last) && push!(p,"Starttid: mangler (bare arrangementer over flere dager kan være uten)")
+  isempty(f[F_START]) && isnothing(last) && push!(p,"Starttid: mangler (bare arrangementer over flere dager kan være uten)")
   if !isnothing(en) && isnothing(st); push!(p,"Sluttid: kan ikke stå uten Starttid")
   elseif !isnothing(en)   # at or before the start time: the night after
    ed=something(last,d); (isnothing(last) && en<=st) && (ed=d+Day(1)); end_=TK._stamp_at(ed,en[1],en[2])
@@ -82,6 +98,8 @@ function build()
  trs=isnothing(other) && isnothing(es) ? nothing : TK.Translations(nb=lang=="en" ? other : nothing,en=lang=="en" ? nothing : other,es=es)
  venue=isempty(f[F_VENUE]) && isempty(f[F_ADDRESS]) ? nothing : TK.Venue(name=_opt(f[F_VENUE]),address=_opt(f[F_ADDRESS]),city=_opt(f[F_CITY]))
  isempty(f[F_VENUE]) && push!(p,"Sted: mangler"); isempty(f[F_ORG]) && push!(p,"Arrangør: mangler")
+ # a new milonga names its DJ; «TBD» is fine when it isn't settled (stored events are not held to this)
+ isnothing(BEFORE[]) && "milonga" in _list(f[F_TYPES]) && isempty(f[F_DJ]) && push!(p,"DJ: mangler – skriv «TBD» hvis det ikke er bestemt ennå")
  series=_opt(f[F_SERIES])
  id=!isempty(f[F_ID]) ? f[F_ID] : isnothing(d) ? "" : "$(something(series,_slug(f[F_TITLE])))-$(TK._ymd_str(d))"
  e=TK.Event(id=id,title=f[F_TITLE],types=_list(f[F_TYPES]),status=_opt(f[F_STATUS]),series=series,start=start,end_=end_,venue=venue,
@@ -107,6 +125,18 @@ function _html(lines::Vector{Vector{TK.Seg}})
  end
  String(take!(io))
 end
+"""
+`e` as the page in the preview language shows it: title and description from `translations` when the event has them
+in that language (Spanish pages fall back to English), as `_text` (i18n.jl) picks them for the site.
+"""
+function _view(e::TK.Event)
+ l=TK._lang(); trs=e.translations; (isnothing(trs) || something(e.lang,"nb")==l) && return e
+ t=l=="nb" ? trs.nb : l=="en" ? trs.en : something(trs.es,trs.en,Some(nothing))
+ isnothing(t) && return e
+ isnothing(t.title) || (e=TK._put(e,Val(:title),t.title))
+ isnothing(t.description) ? e : TK._put(e,Val(:description),t.description)
+end
+_view(::Nothing)=nothing
 _strings(io::IO,v::Vector{String})=(print(io,'['); for (i,s) in enumerate(v); i>1 && print(io,','); print(io,JSON.json(s)); end; print(io,']'))
 "The event as JSON, with only the keys that have a value."
 _json(e::TK.Event)=rstrip(TK.event_text(e,String[k for k in TK.new_event_keys() if !TK._withfield(isnothing,e,k)]))
@@ -116,7 +146,7 @@ function state()::Int32
  e,p=build(); isempty(p) && append!(p,TK.check(e))
  b=BEFORE[]; io=IOBuffer()
  print(io,"{\"problems\":"); _strings(io,p)
- print(io,",\"card\":",JSON.json(_html(TK.card_lines(e;before=b,width=64))))
+ print(io,",\"card\":",JSON.json(_html(TK.card_lines(_view(e);before=_view(b),width=64))))
  print(io,",\"changed\":",isnothing(b) || _json(b)!=_json(e) ? "true" : "false",",\"json\":",JSON.json(_json(e)),"}")
  _out(String(take!(io)))
 end
@@ -148,7 +178,7 @@ function repeat_state()::Int32
    e=TK.repeat_event(t,d;series,today=TODAY[])
    e=TK._put(e,Val(:status),t.status); e=TK._put(e,Val(:first_seen),nothing)   # the robot sets these on arrival
    for m in TK.check(e); push!(p,"$(e.id): $m"); end
-   push!(new,TK._ymd_str(d)); push!(texts,_json(e)); length(cards)<3 && push!(cards,_html(TK.card_lines(e;before=t,width=64)))
+   push!(new,TK._ymd_str(d)); push!(texts,_json(e)); length(cards)<3 && push!(cards,_html(TK.card_lines(_view(e);before=_view(t),width=64)))
   end
  end
  print(io,"{\"dates\":"); _strings(io,new); print(io,",\"exists\":"); _strings(io,exists)
