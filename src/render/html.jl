@@ -90,9 +90,16 @@ end
 _type_chips(e)=join(("<span class=\"chip$(t=="outdoor" ? " outdoor" : "")\">$(_esc(_type_label(t)))</span>" for t in _types(e))," ")
 "CSS class for the colour of a week-view cell: the first type other than `outdoor`."
 _type_class(e)=(ts=filter(!=("outdoor"),_types(e)); "t-"*(isempty(ts) ? "other" : first(ts))*("outdoor" in _types(e) ? " outdoor" : ""))
-function _card(e; correct_url=correct_form_url(), links=false)
+"""
+An event's «Rett opp» link. With `page` (the way from here to legg-til.html) it opens the form on the site with the
+event loaded: for upcoming events on the site's own pages, since the form reads events.json. Elsewhere, and with a
+`correct_url` of the site's own, it is the correction form on GitHub.
+"""
+_correct_href(e,correct_url; page="")=isempty(page) || _http(correct_url)!=correct_form_url() ? correction_url(e;base=_http(correct_url)) :
+ "$page?rett=$(_urlenc(string(e["id"])))#skjema"
+function _card(e; correct_url=correct_form_url(), links=false, page="")
  corr=isempty(_http(correct_url)) || isempty(string(_val(e,"id",""))) || isempty(string(_val(e,"start",""))) ? "" :
-  "<a class=\"correct\" href=\"$(_esc(correction_url(e;base=_http(correct_url))))\" target=\"_blank\" rel=\"noopener\" aria-label=\"$(_esc(_t("correct.aria",_title(e))))\">$(_t("correct"))</a>"
+  "<a class=\"correct\" href=\"$(_esc(_correct_href(e,correct_url;page)))\" target=\"_blank\" rel=\"noopener\" aria-label=\"$(_esc(_t("correct.aria",_title(e))))\">$(_t("correct"))</a>"
  title=_esc(_title(e)); date=_esc(_date_label(e)); iso=_esc(_iso(e)); (vname,vaddr)=_venue(e); venue=_esc(vname); addr=_esc(vaddr); org=_esc(_val(e,"organizer","")); dj=_esc(_val(e,"dj","")); (dtext,dl)=_text(e,"description"); desc=isempty(dtext) ? "" : "<span$(_langattr(dl))>$(_esc(dtext))</span>$(_langnote(dl))"; source=_esc(_val(e,"source",_t("source"))); url=_esc(_val(e,"source_url","")); pub=_esc(_val(e,"published_date",_t("notgiven"))); cancelled=_val(e,"status","")=="cancelled"; series=_esc(_val(e,"series","")); music=_music(e); flyer=_esc(_http(_val(e,"flyer_url",""))); info=_esc(_http(_val(e,"link","")))
  link=isempty(url) ? "<span>$source</span>" : "<a href=\"$url\" target=\"_blank\" rel=\"noopener\">$source ↗</a>"
  djhtml=isempty(dj) ? "" : "<div title=\"DJ\">$(_icon("dj","DJ"))$dj</div>"; orghtml=isempty(org) ? "" : "<div title=\"$(_t("organizer"))\">$(_icon("org",_t("organizer")))$org</div>"
@@ -278,7 +285,7 @@ function _render_events_html(events; view="cards",site=false,title=site_name(),s
  summary="<div class=\"summary\"><span id=\"count\"></span><span class=\"sumbtns\"><button id=\"sharefilter\" type=\"button\">$(_t("copylink"))</button><button id=\"reset\" type=\"button\">$(_t("reset"))</button></span></div>"
  nomatch="<div class=\"empty\" id=\"empty\">$(_t("nomatch"))</div>"
  body=if view=="cards"
-  _filterbar(ev;archive=arch)*"<main class=\"main\">$summary<div class=\"events\" id=\"events\">$(join((_card(e;correct_url,links=site) for e in ev),"\n"))</div>$nomatch</main>"
+  _filterbar(ev;archive=arch)*"<main class=\"main\">$summary<div class=\"events\" id=\"events\">$(join((_card(e;correct_url,links=site,page=site && !embed && !archive ? ADD_PAGE : "") for e in ev),"\n"))</div>$nomatch</main>"
  elseif view=="compact"
   _filterbar(ev;sort=false,archive=arch)*"<main class=\"main\">$summary<div id=\"list\">$(_compact_view(ev;links=site,from))</div>$nomatch</main>"
  elseif archive

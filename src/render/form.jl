@@ -75,7 +75,24 @@ _strings!(
  "form.github"=>("Vil du heller fylle ut direkte på GitHub?","Would you rather fill in the form on GitHub?","¿Preferís completar el formulario en GitHub?"),
  "form.github.link"=>("Åpne GitHub-skjemaet ↗","Open the GitHub form ↗","Abrir el formulario de GitHub ↗"),
  "form.noscript"=>("Uten JavaScript: bruk GitHub-skjemaet.","Without JavaScript: use the GitHub form.","Sin JavaScript: usá el formulario de GitHub."),
- "form.template"=>("Bruk et arrangement fra kalenderen som mal","Start from an event in the calendar","Usar un evento del calendario como modelo"),
+ "form.template"=>("Hent et arrangement fra kalenderen: rett det opp, eller bruk det som mal","Fetch an event from the calendar: correct it, or use it as a template",
+  "Traer un evento del calendario: corregirlo o usarlo como modelo"),
+ "form.pick.fix"=>("Rett opp","Correct","Corregir"),"form.pick.copy"=>("Bruk som mal","Use as template","Usar como modelo"),
+ "form.edit.note"=>("Du retter «{1}» ({2}). Endringene er markert i forhåndsvisningen.","You are correcting «{1}» ({2}). The changes are marked in the preview.",
+  "Estás corrigiendo «{1}» ({2}). Los cambios están marcados en la vista previa."),
+ "form.edit.stop"=>("Avbryt rettelsen","Stop correcting","Dejar de corregir"),
+ "form.edit.cancelled"=>("Arrangementet er avlyst","The event is cancelled","El evento está cancelado"),
+ "form.edit.scope"=>("Gjelder","Applies to","Se aplica a"),"form.edit.one"=>("Bare denne datoen","This date only","Solo esta fecha"),
+ "form.edit.series"=>("Denne og alle senere datoer i serien","This and all later dates in the series","Esta y todas las fechas posteriores de la serie"),
+ "form.edit.comment"=>("Kommentar til redaktøren","Comment to the editor","Comentario para la redacción"),"form.edit.comment.hint"=>("valgfritt","optional","opcional"),
+ "form.edit.send"=>("Send rettelsen via GitHub ↗","Send the correction via GitHub ↗","Enviar la corrección por GitHub ↗"),
+ "form.edit.nochange"=>("Ingen endringer ennå.","No changes yet.","Todavía no hay cambios."),
+ "form.edit.seriesdate"=>("«{1}» kan bare endres for én dato om gangen – velg «{2}».","«{1}» can only be changed for one date at a time – choose «{2}».",
+  "«{1}» solo se puede cambiar de a una fecha: elegí «{2}»."),
+ "form.edit.notfound"=>("Fant ikke arrangementet blant de kommende i kalenderen. Rett det opp på GitHub i stedet:","Couldn't find the event among the upcoming ones in the calendar. Correct it on GitHub instead:",
+  "No se encontró el evento entre los próximos del calendario. Corregilo en GitHub:"),
+ "form.edit.github"=>("Åpne rettelsesskjemaet på GitHub ↗","Open the correction form on GitHub ↗","Abrir el formulario de corrección en GitHub ↗"),
+ "form.edit.title"=>("Rettelse","Correction","Corrección"),
  "form.template.find"=>("tittel, sted, arrangør eller dato","title, venue, organiser or date","título, lugar, organizador o fecha"),
  "form.template.none"=>("Ingen treff.","No matches.","Sin resultados."),
  "form.template.note"=>("Feltene er fylt ut fra «{1}». Sett ny dato.","The fields are filled in from «{1}». Set the new date.","Los campos se completaron con «{1}». Poné la fecha nueva."))
@@ -103,7 +120,9 @@ const _FORM_CSS=""".tkf{display:grid;grid-template-columns:minmax(0,1fr);gap:14p
 .tkf button.plain{background:#fff;color:var(--wine)}.tkf button:disabled{opacity:.45;cursor:not-allowed}
 .tkf-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
 .tkf-json{font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;background:#26151d;color:#f3e9ee;border-radius:8px;padding:10px 12px;overflow:auto;max-height:300px;margin:8px 0 0}
-.tkf-found{max-height:200px;overflow:auto;margin-top:6px}.tkf-found button{display:block;width:100%;text-align:left;background:#fff;color:inherit;border:0;border-bottom:1px solid var(--line);border-radius:0;font-weight:400;padding:6px 4px;font-size:.88rem}
+.tkf-found{max-height:220px;overflow:auto;margin-top:6px}.tkf-hit{display:flex;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:5px 2px;font-size:.88rem}
+.tkf-hit>span{flex:1;min-width:0}.tkf-hit button{padding:3px 9px;font-size:.8rem;white-space:nowrap}
+.tkf-edit{border:1px solid var(--wine);border-radius:8px;padding:8px 12px;margin-top:12px;background:#fbf9f6}.tkf-edit p{margin:2px 0 8px;font-weight:600;font-size:.9rem}
 .tkf-langbar{display:flex;gap:6px;align-items:center;font-size:.82rem;color:var(--muted);margin-bottom:8px}.tkf-langbar button{padding:2px 9px;font-size:.8rem;background:#fff;color:var(--wine)}
 .tkf-langbar button[aria-pressed=true]{background:var(--wine);color:#fff}.tkf .hidden{display:none!important}"""
 _hint(key)=(h=_t(key); isempty(h) ? "" : " <small>$(_esc(h))</small>")
@@ -121,13 +140,20 @@ function _form_section(github_url=submit_form_url())
  lname=("nb"=>"norsk","en"=>"English","es"=>"español")
  texts(kind,tag)=join(("""<div data-lang="$l"$(l=="nb" ? "" : " class=\"hidden\"")><label for="f-$kind-$l">$(_esc(t(kind=="title" ? "form.title" : "form.desc"))) <small>$n$(kind=="title" && l=="nb" ? " · "*_esc(t("form.title.hint")) : "")</small></label>$(tag=="input" ? "<input type=\"text\" id=\"f-$kind-$l\" lang=\"$l\" autocomplete=\"off\">" : "<textarea id=\"f-$kind-$l\" lang=\"$l\"></textarea>")</div>""" for (l,n) in lname),"")
  cfg=JSON.json(Dict("keys"=>[f.key for f in form_fields()],"base"=>root*FORM_DIR*"/","feed"=>root*"events.json","jsonUrl"=>json_form_url(),"maxUrl"=>MAX_URL,
-  "ui"=>findfirst(==(_lang()),["nb","en","es"])-1,"lang"=>findfirst(==(_lang()),["nb","en","es"])-1,"city"=>site_city(),"wd"=>_dn().wd,
+  "ui"=>findfirst(==(_lang()),["nb","en","es"])-1,"lang"=>findfirst(==(_lang()),["nb","en","es"])-1,"city"=>site_city(),"wd"=>_dn().wd,"correctUrl"=>correct_form_url(),
   "T"=>merge(Dict(k=>t("form."*k) for k in ("idle","loading","failed","ok","langreq","toolong","rep.sameday","rep.nth","rep.last","rep.sum","rep.excepted","rep.more",
-   "template.none","template.note")),Dict("copied"=>t("embed.copied")))))
+   "template.none","template.note","send","pick.fix","pick.copy",
+   "edit.note","edit.send","edit.nochange","edit.notfound","edit.github","edit.title")),
+   Dict("copied"=>t("embed.copied"),"edit.seriesdate"=>t("form.edit.seriesdate",t("form.date"),t("form.edit.one"))))))
  """<h2>$(_esc(t("form.h2")))</h2><p class="when">$(_esc(t("form.when")))</p><p>$(_esc(t("form.intro")))</p>
 <noscript><p><b>$(_esc(t("form.noscript")))</b> <a href="$(_esc(github_url))">$(_esc(t("form.github.link")))</a></p></noscript>
 <div class="tkf" id="f-form"><div>
 <details id="f-tpl"><summary>$(_esc(t("form.template")))</summary><input type="search" id="f-q" placeholder="$(_esc(t("form.template.find")))" autocomplete="off" aria-label="$(_esc(t("form.template")))"><div class="tkf-found" id="f-found"></div></details>
+<div class="tkf-edit hidden" id="f-edit"><p id="f-editnote"></p>
+<div class="tkf-pills"><label><input type="checkbox" id="f-cancelled">$(_esc(t("form.edit.cancelled")))</label></div>
+<div id="f-scopebox" class="hidden"><label>$(_esc(t("form.edit.scope")))</label><div class="tkf-pills"><label><input type="radio" name="f-scope" id="f-scope-one" checked>$(_esc(t("form.edit.one")))</label><label><input type="radio" name="f-scope" id="f-scope-series">$(_esc(t("form.edit.series")))</label></div></div>
+$(_form_input("comment",t("form.edit.comment"),t("form.edit.comment.hint")))
+<div class="tkf-actions"><button type="button" class="plain" id="f-stop">$(_esc(t("form.edit.stop")))</button></div></div>
 <label>$(_esc(t("form.langs")))</label><div class="tkf-pills"><label><input type="checkbox" id="f-l-nb" checked>Norsk</label><label><input type="checkbox" id="f-l-en">English</label><label><input type="checkbox" id="f-l-es">Español</label></div>
 $(texts("title","input"))
 <label>$(_esc(t("form.type")))$(_hint("form.type.hint"))</label><div class="tkf-pills" id="f-types">$(_form_pills("type",types))</div>
@@ -168,7 +194,7 @@ $_FORM_JS
 end
 const _FORM_JS=raw"""(function(){
 'use strict';
-var C=TKF,T=C.T,$=function(id){return document.getElementById('f-'+id)},form=$('form'),x=null,loading=null,last=null,lastRep=null,feed=null,tplNote='';
+var C=TKF,T=C.T,$=function(id){return document.getElementById('f-'+id)},form=$('form'),x=null,loading=null,last=null,lastRep=null,feed=null,tplNote='',edit=null;   // edit: the stored event being corrected
 var R={unit:1,n:2,nth:3,weekday:4,until:5,count:6,except:7,taken:8};
 var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
 var fmt=function(s){var a=arguments;return s.replace(/\{(\d)\}/g,function(_,i){return a[+i]})};
@@ -181,7 +207,7 @@ function setRepeat(f,s){put(s);x.set_repeat(f)}
 function checked(box){return Array.prototype.map.call(box.querySelectorAll('input:checked'),function(i){return i.value}).join(',')}
 function osloToday(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Oslo'}).format(new Date())}
 function langs(){return{nb:$('l-nb').checked,en:$('l-en').checked,es:$('l-es').checked}}
-function mainLang(l){return l.nb||!l.en?'nb':'en'}
+function mainLang(l){if(edit){var m=edit.lang==='en'?'en':'nb';if(l[m])return m}return l.nb||!l.en?'nb':'en'}   // a correction keeps the event's language while its box is ticked
 function val(id){return $(id).value.trim()}
 // The module and its host are fetched the first time someone touches the form, never on page load.
 function load(){
@@ -190,7 +216,7 @@ function load(){
  loading=import(new URL(C.base+'julia.mjs',location.href).href).then(function(m){
   return fetch(C.base+'skjema.wasm').then(function(r){if(!r.ok)throw new Error(r.status);return r.arrayBuffer()}).then(function(b){return m.instantiate(b)})
  }).then(function(r){x=r.instance.exports;put(osloToday());x.set_today();put(C.city);x.set_city();x.set_ui_lang(C.ui);x.set_lang(C.lang);update()})   // the first update, when it is there
- .catch(function(e){x=null;$('card').innerHTML='<span class="sh">'+esc(T.failed)+'</span>';if(window.console)console.error(e)});
+ .catch(function(e){x=null;$('card').innerHTML='<span class="sh">'+esc(T.failed)+'</span>';if(edit)onGitHub(edit.id);if(window.console)console.error(e)});
  return loading;
 }
 // The whole form into the module after every change, in the order the fields build on each other (language before
@@ -209,6 +235,7 @@ function push(){
  setField('price_nok',val('price'));setField('pay_what_you_can',$('pwyc').checked?'ja':'');
  setField('student_price_nok',val('student'));setField('class_price_nok',val('class'));
  setField('link',val('link'));setField('flyer_url',val('flyer'));
+ if(edit){setField('status',$('cancelled').checked?'cancelled':'scheduled');put(edit.id);x.set_id()}   // a correction: the stored event's id
 }
 function weekday(d){return((new Date(d+'T12:00').getDay()+6)%7)+1}   // Monday 1 … Sunday 7
 function pushRepeat(){
@@ -228,6 +255,14 @@ function showLangs(){
  var l=langs();Array.prototype.forEach.call(form.querySelectorAll('[data-lang]'),function(el){el.classList.toggle('hidden',!l[el.getAttribute('data-lang')])});
  $('djbox').classList.toggle('hidden',!(checked($('types')).split(',').indexOf('milonga')>=0||$('dj').value));   // DJ: with milongas
  $('r-onbox').classList.toggle('hidden',$('r-unit').value!=='month');
+ $('edit').classList.toggle('hidden',!edit);$('rep').classList.toggle('hidden',!!edit);$('scopebox').classList.toggle('hidden',!(edit&&edit.series));
+ $('send').textContent=edit?T['edit.send']:T.send;
+}
+function scope(){return edit&&edit.series&&$('scope-series').checked?'series':'one'}
+// A correction travels as {"correct": id, "scope": …, "comment": …, "event": the whole event as it should be}.
+function correction(json){return'{\n"correct": '+JSON.stringify(edit.id)+',\n"scope": "'+scope()+'",\n'+(val('comment')?'"comment": '+JSON.stringify(val('comment'))+',\n':'')+'"event": '+json+'\n}'}
+function onGitHub(id){   // the way out when the form can't correct this event: the correction form on GitHub
+ $('problems').innerHTML='<p class="tkf-note">'+esc(T['edit.notfound'])+' <a href="'+esc(C.correctUrl+'&arrangement_id='+encodeURIComponent(id))+'" target="_blank" rel="noopener">'+esc(T['edit.github'])+'</a></p>';
 }
 function refresh(){if(x)update();else load()}
 function setPreview(n){if(x)x.set_lang(n);C.lang=n;Array.prototype.forEach.call(form.querySelectorAll('[data-ui]'),function(o){o.setAttribute('aria-pressed',String(+o.getAttribute('data-ui')===n))})}
@@ -235,7 +270,7 @@ function update(){
  showLangs();if(!x)return;
  try{
   push();last=JSON.parse(get(x.state()));
-  if($('rep').open){monthOptions();pushRepeat();lastRep=JSON.parse(get(x.repeat_state()))}else lastRep=null;
+  if($('rep').open&&!edit){monthOptions();pushRepeat();lastRep=JSON.parse(get(x.repeat_state()))}else lastRep=null;
  }catch(e){$('card').innerHTML='<span class="sh">'+esc(T.failed)+'</span>';if(window.console)console.error(e);return}
  Array.prototype.forEach.call(form.querySelectorAll('.tkf-note'),function(n){n.parentNode.removeChild(n)});   // what was stored differently from what was typed, under its field
  var l=langs(),main=mainLang(l),other=main==='nb'?'en':'nb';
@@ -248,7 +283,9 @@ function update(){
  $('card').innerHTML=last.card;
  var problems=last.problems.concat(lastRep?lastRep.problems.filter(function(p){return last.problems.indexOf(p)<0}):[]);
  if(!l.nb&&!l.en)problems.unshift(T.langreq);
- $('problems').innerHTML=(tplNote?'<p class="tkf-note">'+esc(tplNote)+'</p>':'')+(problems.length?'<ul class="tkf-problems">'+problems.map(function(p){return'<li>'+esc(p)+'</li>'}).join('')+'</ul>':'<p class="tkf-ok">'+esc(T.ok)+'</p>');
+ if(edit&&scope()==='series'&&(val('date')!==(edit.start||'').slice(0,10)||val('enddate')!==edit.enddate))problems.push(T['edit.seriesdate']);
+ var same=edit&&!last.changed;
+ $('problems').innerHTML=(tplNote?'<p class="tkf-note">'+esc(tplNote)+'</p>':'')+(same&&!problems.length?'<p class="tkf-note">'+esc(T['edit.nochange'])+'</p>':problems.length?'<ul class="tkf-problems">'+problems.map(function(p){return'<li>'+esc(p)+'</li>'}).join('')+'</ul>':'<p class="tkf-ok">'+esc(T.ok)+'</p>');
  var out='';
  if(lastRep){
   var all=lastRep.dates.map(function(d){return[d,'new']}).concat(lastRep.exists.concat(lastRep.excepted).map(function(d){return[d,'skip']})).sort();
@@ -258,13 +295,18 @@ function update(){
   $('repsum').textContent=lastRep.dates.length?'– '+fmt(T['rep.sum'],lastRep.dates.length,val('date')):'';
  }else $('repsum').textContent='';
  $('repout').innerHTML=out;
- var json=lastRep&&lastRep.dates.length?lastRep.json:last.json;
+ var json=edit?correction(last.json):lastRep&&lastRep.dates.length?lastRep.json:last.json;
  $('json').textContent=json;
- var ok=!problems.length,url=C.jsonUrl+'&json='+encodeURIComponent(json);
+ var ok=!problems.length&&!(edit&&!last.changed),url=C.jsonUrl+(edit?'&title='+encodeURIComponent(T['edit.title']+': '+(edit.title||'')+' ('+(edit.start||'').slice(0,10)+')'):'')+'&json='+encodeURIComponent(json);
  $('send').disabled=!ok;$('copy').disabled=!ok;
  $('send').setAttribute('data-url',url.length<=C.maxUrl?url:C.jsonUrl);
 }
-function fill(e){   // an event of the calendar (stored format) as the starting point of a new one: everything but its date
+function nextDay(d){var p=d.split('-');return new Date(Date.UTC(+p[0],+p[1]-1,+p[2]+1)).toISOString().slice(0,10)}
+function stopEdit(){if(!edit)return;edit=null;if(x)x.clear();$('cancelled').checked=false;$('scope-one').checked=true;$('scope-series').checked=false;$('comment').value=''}
+// An event of the calendar (stored format) into the form: as the template of a new one (everything but its date, DJ and
+// links), or with `fix` to correct it (everything; the module then keeps it as «before» and marks what changes).
+function fill(e,fix){
+ stopEdit();
  var main=e.lang==='en'?'en':'nb',other=main==='nb'?'en':'nb',tr=e.translations||{},v=e.venue||{},s=e.start||'',en=e.end||'';
  ['nb','en','es'].forEach(function(l){$('title-'+l).value='';$('desc-'+l).value=''});
  $('title-'+main).value=e.title||'';$('desc-'+main).value=e.description||'';
@@ -277,14 +319,23 @@ function fill(e){   // an event of the calendar (stored format) as the starting 
  $('price').value=e.price_nok==null?'':e.price_nok;$('student').value=e.student_price_nok==null?'':e.student_price_nok;$('class').value=e.class_price_nok==null?'':e.class_price_nok;
  $('pwyc').checked=e.pay_what_you_can===true;$('link').value='';$('flyer').value='';
  if((e.teachers||[]).length||e.student_price_nok!=null||e.class_price_nok!=null||(e.music_style||[]).length)$('more').open=true;
- tplNote=fmt(T['template.note'],e.title||'');$('tpl').open=false;refresh();$('date').focus();
+ $('tpl').open=false;
+ if(!fix){tplNote=fmt(T['template.note'],e.title||'');refresh();$('date').focus();return}
+ var d0=s.slice(0,10),d1=en.slice(0,10),t0=s.length>10?s.slice(11,16):'',t1=en.length>10?en.slice(11,16):'';   // an end before 06-ish the next day is the same evening
+ var several=en&&!(t1&&t0&&(d1===d0||(d1===nextDay(d0)&&t1<=t0)));
+ $('date').value=d0;$('enddate').value=several?d1:'';$('dj').value=e.dj||'';$('link').value=e.link||'';$('flyer').value=e.flyer_url||'';
+ $('cancelled').checked=e.status==='cancelled';if(several||e.flyer_url)$('more').open=true;$('rep').open=false;
+ tplNote='';$('editnote').textContent=fmt(T['edit.note'],e.title||'',d0);
+ edit={id:e.id,title:e.title,start:s,series:e.series,lang:e.lang,enddate:$('enddate').value};
+ return load().then(function(){if(!x){onGitHub(e.id);return}showLangs();push();x.mark_before();update()});   // the form as filled in is «before»
 }
 function search(){
  var words=val('q').toLowerCase().split(/\s+/).filter(Boolean),list=feed||[];
  var text=function(e){return[e.title,e.venue&&e.venue.name,e.organizer,e.start,e.dj].filter(Boolean).join(' ').toLowerCase()};
  var hits=list.filter(function(e){return words.every(function(w){return text(e).indexOf(w)>=0})}).slice(0,40);
- $('found').innerHTML=hits.map(function(e,i){return'<button type="button" data-i="'+i+'">'+esc((e.start||'').slice(0,10))+' · '+esc(e.title||'')+' <span class="hint">· '+esc((e.venue&&e.venue.name)||'')+'</span></button>'}).join('')||'<p class="hint">'+esc(T['template.none'])+'</p>';
- Array.prototype.forEach.call($('found').querySelectorAll('button'),function(b){b.onclick=function(){fill(hits[+b.getAttribute('data-i')])}});
+ $('found').innerHTML=hits.map(function(e,i){return'<div class="tkf-hit"><span>'+esc((e.start||'').slice(0,10))+' · '+esc(e.title||'')+' <span class="hint">· '+esc((e.venue&&e.venue.name)||'')+'</span></span>'+
+  '<button type="button" data-i="'+i+'" data-fix="1">'+esc(T['pick.fix'])+'</button><button type="button" class="plain" data-i="'+i+'">'+esc(T['pick.copy'])+'</button></div>'}).join('')||'<p class="hint">'+esc(T['template.none'])+'</p>';
+ Array.prototype.forEach.call($('found').querySelectorAll('button'),function(b){b.onclick=function(){fill(hits[+b.getAttribute('data-i')],!!b.getAttribute('data-fix'))}});
 }
 setPreview(C.lang);
 form.addEventListener('focusin',load);form.addEventListener('pointerdown',load);
@@ -295,10 +346,16 @@ form.addEventListener('input',function(ev){
  tplNote='';refresh();
 });
 $('rep').addEventListener('toggle',refresh);
-$('tpl').addEventListener('toggle',function(){   // the calendar's own feed, fetched when the list is opened
- if(!$('tpl').open||feed)return;
- fetch(C.feed).then(function(r){return r.json()}).then(function(j){feed=Array.isArray(j)?j:j.events;search()}).catch(function(){feed=[];search()});
-});
+function getFeed(){   // the calendar's own feed (upcoming events), fetched when it is first needed
+ return feed?Promise.resolve(feed):fetch(C.feed).then(function(r){return r.json()}).then(function(j){feed=Array.isArray(j)?j:j.events;return feed}).catch(function(){feed=[];return feed});
+}
+$('tpl').addEventListener('toggle',function(){if($('tpl').open)getFeed().then(search)});
+$('stop').onclick=function(){stopEdit();refresh()};
+// «Rett opp» on an event's card leads here with ?rett=<id>: the form opens with that event loaded.
+var want=/[?&]rett=([^&#]*)/.exec(location.search||'');
+if(want){want=decodeURIComponent(want[1]);getFeed().then(function(list){
+ var e=list.filter(function(v){return v.id===want})[0];if(e)fill(e,true);else onGitHub(want);
+})}
 Array.prototype.forEach.call(form.querySelectorAll('[data-ui]'),function(b){b.onclick=function(){setPreview(+b.getAttribute('data-ui'));refresh()}});
 $('copy').onclick=function(){navigator.clipboard.writeText($('json').textContent).then(function(){$('sendnote').textContent=T.copied})};
 $('send').onclick=function(){

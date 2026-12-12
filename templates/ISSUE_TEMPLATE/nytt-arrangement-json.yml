@@ -2,7 +2,7 @@
 # existing event page – see {{site_url}}/legg-til.html#ki
 # The «JSON» label is the key read by from-issue (events_from_json in src/submission.jl).
 name: Nytt arrangement (JSON)
-description: Arrangementet ferdig utfylt fra skjemaet på nettsiden, eller JSON som en KI-assistent har laget fra en arrangementsside.
+description: Nytt arrangement eller rettelse ferdig utfylt fra skjemaet på nettsiden, eller JSON som en KI-assistent har laget fra en arrangementsside.
 title: "[Arrangement]: "
 labels: ["nytt-arrangement"]
 body:

@@ -134,7 +134,9 @@ function apply_correction(f::AbstractDict, root::AbstractString; today::Date=Dat
   v,e=_parse_field("Type",t); isnothing(e) ? (Set(v)!=Set(_types(orig)) && (ch["Type"]=v)) : err(e)
  end
  m=get_("Musikk")
- if !isempty(_checked(m))
+ if m=="-"   # no style any more (the boxes of the issue form can't say this; the JSON route can)
+  isempty(something(get(orig,"music_style",nothing),Any[])) || (ch["Musikk"]=Any[])
+ elseif !isempty(_checked(m))
   v,e=_parse_field("Musikk",m); isnothing(e) ? (v!=collect(something(get(orig,"music_style",nothing),Any[])) && (ch["Musikk"]=v)) : err(e)
  end
  st=Dict("Avlyst"=>"cancelled","Gjennomføres"=>"scheduled")
@@ -216,5 +218,62 @@ function apply_correction(f::AbstractDict, root::AbstractString; today::Date=Dat
  isempty(errs) || return none
  a,b=_display(orig),_display(updates[1][2])
  changed=[(lbl,a[lbl],b[lbl]) for lbl in CORRECTION_FIELDS if haskey(a,lbl) && a[lbl]!=b[lbl]]
+ (updates,errs,changed)
+end
+"""
+    json_correction(text) -> the correction in `text`, or nothing
+
+A correction as the form on the site sends it through the JSON issue form:
+`{"correct": "<id>", "scope": "one" | "series", "comment": "…", "event": {…}}`, with `event` as in a submission (the
+whole event as it should be). Anything else in the «JSON» field is a new event (`events_from_json`).
+"""
+function json_correction(text::AbstractString)
+ raw=_extract_json(text); isnothing(raw) && return nothing
+ data=try JSON.parse(raw) catch; return nothing end
+ data isa AbstractDict && haskey(data,"correct") ? data : nothing
+end
+"""
+The correction form that turns `orig` into `new` (both stored events): a field that differs holds its new value, `-`
+when it is now empty; everything else is left blank (unchanged). Video and the bot's own fields are never touched.
+"""
+function _correction_form(orig,new; series::Bool=false, consent::Bool=true, comment::AbstractString="")
+ a=correction_fields(orig); b=correction_fields(new)
+ f=Dict{String,String}("Arrangement-ID"=>a["arrangement_id"],"Gjelder"=>series ? SERIES_SCOPE : "","Samtykke"=>consent ? "- [x] ja" : "","Kommentar"=>String(comment))
+ for (fid,label) in CORRECTION_IDS
+  fid in ("arrangement_id","video") && continue
+  a[fid]==b[fid] || (f[label]=isempty(b[fid]) ? "-" : b[fid])
+ end
+ f["Type"]=join(("- [x] $t" for t in _types(new)),"\n")
+ ma,mb=(collect(something(get(e,"music_style",nothing),Any[])) for e in (orig,new))
+ Set(ma)==Set(mb) || (f["Musikk"]=isempty(mb) ? "-" : join(("- [x] $m" for m in mb),"\n"))
+ cancelled(e)=_s(get(e,"status",nothing))=="cancelled"
+ cancelled(orig)==cancelled(new) || (f["Status"]=cancelled(new) ? "Avlyst" : "Gjennomføres")
+ _textlang(orig)==_textlang(new) || (f["Tekstspråk"]=LANG_NAME[_textlang(new)])
+ _pwyc(orig)==_pwyc(new) || (f["Betal det du kan"]=_pwyc(new) ? "Ja" : "Nei")
+ f
+end
+"""
+    apply_json_correction(data, root; today=Dates.today(), notes=String[], consent=true) -> (updates, errors, changed)
+
+Apply a `json_correction`: what differs between the stored event and the submitted one becomes a correction form, and
+`apply_correction` does the rest, so both routes follow the same rules (one date or this and later dates of the
+series, a date change moves the file, video and the bot's fields are kept, later dates keep what is their own).
+"""
+function apply_json_correction(data::AbstractDict, root::AbstractString; today::Date=Dates.today(), notes::Vector{String}=String[], consent::Bool=true)
+ errs=String[]; none=(Tuple{String,JSON.Object{String,Any}}[],errs,Tuple{String,String,String}[])
+ id=_s(get(data,"correct",nothing)); x=get(data,"event",nothing); scope=_s(get(data,"scope",nothing))
+ x isa AbstractDict || (push!(errs,"«event» mangler: rettelsen må inneholde hele arrangementet slik det skal være."); return none)
+ scope in ("","one","series") || (push!(errs,"«scope» må være «one» (bare denne datoen) eller «series» (denne og alle senere datoer i serien)."); return none)
+ i=findfirst(file->_s(get(JSON.parsefile(file),"id",nothing))==id,event_files(root))
+ isnothing(i) && (push!(errs,"Fant ikke arrangementet «$id». Det kan ha blitt endret eller fjernet."); return none)
+ orig=JSON.parsefile(event_files(root)[i])
+ x=JSON.parse(JSON.json(x)); v=get(x,"venue",nothing); v isa AbstractDict || (v=JSON.Object{String,Any}())   # a stored event may have no venue yet
+ for k in ("name","address"); haskey(v,k) || (v[k]=nothing); end; x["venue"]=v
+ ev,er=events_from_json(JSON.json(x); today, notes, fresh=false)
+ isempty(er) || (append!(errs,er); return none)
+ length(ev)==1 || (push!(errs,"En rettelse gjelder ett arrangement: «event» må være ett objekt."); return none)
+ c=get(data,"comment",nothing)
+ updates,er,changed=apply_correction(_correction_form(orig,ev[1];series=scope=="series",consent,comment=c isa AbstractString ? c : ""),root;today,notes)
+ for m in er; push!(errs,startswith(m,"Ingen endringer funnet") ? "Ingen endringer: arrangementet er likt det som er lagret." : m); end
  (updates,errs,changed)
 end

@@ -9,6 +9,7 @@ Anyone with a (free) GitHub account can submit events; an editor reviews them be
 | Spreadsheet | «Nytt arrangement (fra tabell)» | Many dates: row 1 the column names, row 2 what all rows share, the rest only what differs. |
 | JSON | «Nytt arrangement (JSON)» | An AI assistant turns an event page into JSON, using the prompt on the site. (The experimental form page sends its JSON here too.) |
 | Correction | «Rett opp» on each event | Change or cancel one date, or all later dates in its series. A blank field means unchanged; `-` clears. |
+| Correction from the site's form (experimental) | «Nytt arrangement (JSON)» | «Rett opp» on an upcoming event opens the form on the site with the event filled in. It sends `{"correct": "<id>", "scope": "one" or "series", "event": {…}}`; the bot applies what differs from the stored event, by the same rules as the correction form. |
 
 ## What the intake bot does
 

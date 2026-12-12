@@ -93,6 +93,8 @@ function _from_issue(body_file,opts)
  today=haskey(opts,"today") ? Date(opts["today"]) : Dates.today()
  form=parse_issue_form(read(body_file,String))
  haskey(form,"Arrangement-ID") && return _from_correction(form,root,today,opts)
+ jc=haskey(form,"JSON") ? json_correction(form["JSON"]) : nothing   # from the form on the site: «correct» names a stored event
+ isnothing(jc) || return _from_correction(form,root,today,opts;json=jc)
  notes=String[]
  events,errs=if haskey(form,"Tabell")   # «Nytt arrangement (fra tabell)»: cells pasted from a spreadsheet
   ev,er=events_from_table(form["Tabell"]; issue_url=get(opts,"issue-url",nothing), today, notes)
@@ -134,8 +136,11 @@ function _correction_report(updates,files,changed,errs,comment;notes=String[],au
   "Gjelder $(length(updates)==1 ? "én dato" : "$(length(updates)) datoer"): $dates$quote_\n\n<details><summary>Filer</summary>\n\n"*
   join(("- `$f`" for f in files),"\n")*"\n</details>\n\nEn redaktør ser over forslaget før det publiseres."
 end
-function _from_correction(form,root,today,opts)
- notes=String[]; updates,errs,changed=apply_correction(form,root;today,notes)
+function _from_correction(form,root,today,opts;json=nothing)
+ notes=String[]
+ updates,errs,changed=isnothing(json) ? apply_correction(form,root;today,notes) :
+  apply_json_correction(json,root;today,notes,consent=!isempty(_checked(get(form,"Samtykke",""))))
+ comment=isnothing(json) ? get(form,"Kommentar","") : (c=get(json,"comment",nothing); c isa AbstractString ? c : "")
  written=String[]
  before=isempty(errs) && !isempty(updates) && isfile(updates[1][1]) ? first(read_event(updates[1][1])) : nothing   # as stored, for the preview
  if isempty(errs)
@@ -143,7 +148,7 @@ function _from_correction(form,root,today,opts)
   written,errs=_write_files!(files,root; taken=p->"Det finnes allerede et arrangement på $p.")
  end
  isempty(errs) || (updates=empty(updates))
- code=_finish(opts,_correction_report(updates,written,changed,errs,get(form,"Kommentar","");notes,author=get(opts,"author",nothing),before),errs)
+ code=_finish(opts,_correction_report(updates,written,changed,errs,comment;notes,author=get(opts,"author",nothing),before),errs)
  if code==0
   x=updates[1][2]; n=length(updates)
   t="$(_one_line(x["title"])) ($(_short_day(x))$(n>1 ? " og $(n-1) senere" : ""))"

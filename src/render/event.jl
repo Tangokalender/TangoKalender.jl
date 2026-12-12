@@ -39,7 +39,7 @@ function _render_event_page(e, events; today::Date=Dates.today(), correct_url=co
  links=String["<a class=\"btn primary\" href=\"../$(_esc(e["id"])).ics\" download>$(_icon("calendar"))$(_t("addcal"))</a>"]
  isempty(info) || push!(links,"<a class=\"btn\" href=\"$info\" target=\"_blank\" rel=\"noopener\">$(_t("moreinfo"))</a>")
  push!(links,"<button class=\"btn\" id=\"share\" type=\"button\" data-url=\"$(_esc(url))\" data-copied=\"$(_t("copied"))\" data-prompt=\"$(_t("copyprompt"))\">$(_t("share"))</button>")
- isempty(_http(correct_url)) || push!(links,"<a class=\"btn\" href=\"$(_esc(correction_url(e;base=_http(correct_url))))\" target=\"_blank\" rel=\"noopener\">$(_t("correct"))</a>")
+ isempty(_http(correct_url)) || push!(links,"<a class=\"btn\" href=\"$(_esc(_correct_href(e,correct_url;page=Date(_end_day(e))>=today ? "../../"*ADD_PAGE : "")))\" target=\"_blank\" rel=\"noopener\">$(_t("correct"))</a>")
  series=_s(get(e,"series",nothing)); mapcard=_event_map(e)
  sibs=isempty(series) ? Any[] : sort([x for x in events if _s(get(x,"series",nothing))==series && x["id"]!=e["id"] && _haspage(x) && Date(_end_day(x))>=today],by=_sortkey)
  sibhtml=isempty(sibs) ? "" : "<section class=\"card\"><h2>$(_t("series.more"))</h2><ul class=\"sibs\">"*

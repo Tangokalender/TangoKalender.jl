@@ -1,5 +1,7 @@
 // Runs the form script of a built legg-til.html with the real module (skjema/skjema.wasm) against a small stand-in
 // for the DOM:   node form.mjs SITE_DIR PAGE '{"values":{"title-nb":"…",…},"checks":["l-en"],"types":["milonga"],"open":["rep"]}'
+// With "rett":"<id>" the page is opened as ?rett=<id> (correcting that event of events.json), and the scenario is
+// applied to the form it filled in.
 // Prints {loadedBefore, fetched, card, problems, notes, json, repeat, sendUrl, sendDisabled} as JSON. Needs a Node
 // that runs WasmGC modules with exception handling (24+); exits 3 when this Node can't run the module, 1 when the page's script fails.
 import fs from 'node:fs';
@@ -30,7 +32,7 @@ function query(sel) {
 }
 el('f-l-nb').checked = true; el('f-r-unit').value = 'week'; el('f-r-n').value = '1';
 globalThis.document = { getElementById: el, createElement: () => ({}) };
-globalThis.location = { href: pathToFileURL(path.resolve(site, page)).href };
+globalThis.location = { href: pathToFileURL(path.resolve(site, page)).href, search: scenario.rett ? '?rett=' + encodeURIComponent(scenario.rett) : '' };
 let opened = null;
 globalThis.window = { open: (u) => { opened = u; }, console };
 globalThis.fetch = async (u) => {
@@ -43,16 +45,21 @@ try {   // can this Node run the module at all? If not, that is not the page's f
 } catch (e) { console.error('this Node cannot run the module: ' + e); process.exit(3); }
 (0, eval)(script);
 const form = el('f-form'), loadedBefore = fetched.length;   // nothing may be fetched before the form is touched
+const answered = async () => { for (let i = 0; i < 200 && !el('f-json').textContent && !/tkf-problems|tkf-note/.test(el('f-problems').innerHTML); i++) await new Promise((r) => setTimeout(r, 50)); };
+let filled = null;
+if (scenario.rett) { await answered(); filled = { title: el('f-title-nb').value || el('f-title-en').value, date: el('f-date').value, start: el('f-start').value, end: el('f-end').value, dj: el('f-dj').value, sendDisabled: el('f-send').disabled, problems: el('f-problems').innerHTML }; }
 for (const [k, v] of Object.entries(scenario.values || {})) el('f-' + k).value = v;
 for (const k of scenario.checks || []) el('f-' + k).checked = true;
 for (const k of scenario.unchecks || []) el('f-' + k).checked = false;
 for (const t of scenario.types || []) el('f-types').kids.find((k) => k.value === t).checked = true;
 for (const k of scenario.open || []) el('f-' + k).open = true;
+el('f-problems').innerHTML = ''; el('f-json').textContent = '';
 form.listeners.input({ target: { id: 'f-' + (scenario.typing || 'venue') } });
-for (let i = 0; i < 200 && !el('f-json').textContent && !/tkf-problems/.test(el('f-problems').innerHTML); i++) await new Promise((r) => setTimeout(r, 50));
+await answered();
 if (!el('f-json').textContent) { console.error('the form did not answer: ' + el('f-card').innerHTML); process.exit(1); }
 if (!el('f-send').disabled) el('f-send').onclick();
 const strip = (h) => h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 console.log(JSON.stringify({ loadedBefore, fetched, card: strip(el('f-card').innerHTML), problems: [...el('f-problems').innerHTML.matchAll(/<li>(.*?)<\/li>/g)].map((m) => strip(m[1])),
   notes, json: el('f-json').textContent, repeat: strip(el('f-repout').innerHTML), sendUrl: opened, sendDisabled: el('f-send').disabled,
+  filled, editNote: el('f-editnote').textContent, sendText: el('f-send').textContent, repHidden: el('f-rep').classList.contains('hidden'),
   preview: uiButtons.map((b) => b.attrs['aria-pressed']).indexOf('true') }));

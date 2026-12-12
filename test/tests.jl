@@ -902,7 +902,10 @@ end
  @test occursin("<h1 class=\"\">Evening milonga</h1>",p) && occursin("og:locale\" content=\"en_GB\"",p) && occursin("\"inLanguage\":\"en\"",p)
  @test occursin("<link rel=\"canonical\" href=\"$(TK.site_url())/en/arrangement/x/\">",p) && occursin("hreflang=\"x-default\" href=\"$(TK.site_url())/arrangement/x/\"",p)
  @test occursin("href=\"../../../arrangement/x/\" data-lang=\"nb\"",p) && occursin("href=\"../../../es/arrangement/x/\" data-lang=\"es\"",p) && occursin("class=\"on\" aria-current=\"true\">EN",p)
- @test occursin("Suggest a correction",p) && occursin(TK._urlenc("Rettelse: Kveldsmilonga (24. okt)"),p)    # the correction form stays Norwegian
+ @test occursin("Suggest a correction",p) && occursin("href=\"../../$(TK.ADD_PAGE)?rett=x#skjema\"",p)    # an upcoming event: the form on the site, in this language
+ p0=TK.render_event_page(bi,[bi];today=T+Year(1),lang="en")
+ @test occursin(TK._urlenc("Rettelse: Kveldsmilonga (24. okt)"),p0)    # a past one: the correction form on GitHub, which stays Norwegian
+ @test occursin("https://example.org/fix",TK.render_event_page(bi,[bi];today=T,lang="en",correct_url="https://example.org/fix?x=1"))   # a site's own correction address wins
  @test occursin("SUMMARY:Evening milonga",TK.event_ics(bi;today=T,lang="en")) && occursin("<language>es</language>",TK.rss_xml([bi];today=T,lang="es"))
  @test occursin("Evening milonga",TK.today_svg([bi];today=Date(2026,10,24),lang="en")) && occursin("Today · Saturday 24 October",TK.today_svg([bi];today=Date(2026,10,24),lang="en"))
  @test occursin("$(TK.site_url())/es/uke.html#uke-2026-43",TK.week_svg([bi];today=Date(2026,10,24),lang="es"))
@@ -1399,7 +1402,7 @@ end
  @test occursin("<link rel=\"canonical\" href=\"https://tango.example.no/bergen/\">",r("index.html"))
  @test occursin("ARGENTINSK TANGO I BERGEN",r("index.html")) && occursin("Milongaer i Bergen",r("index.html"))   # {CITY}, [texts]
  @test occursin("<title>Tangokalender | Bergen</title>",r("index.html")) && occursin("Argentine tango in Bergen",r("en/index.html"))
- @test occursin("https://github.com/Tangokalender/bergen/issues/new?template=rett-arrangement.yml",r("arrangement/m-2026-10-16/index.html"))
+ @test occursin("../../legg-til.html?rett=m-2026-10-16#skjema",r("arrangement/m-2026-10-16/index.html")) && occursin("https://github.com/Tangokalender/bergen/issues/new?template=rett-arrangement.yml",r("legg-til.html"))
  @test occursin("UID:m-2026-10-16@tango.example.no",r("kalender.ics")) && occursin("https://tango.example.no/bergen/en/arrangement/",r("en/rss.xml"))
  @test occursin("M.setView([60.39,5.32],13)",r("kart.html")) && r("og-image.png")=="png" && r("icon-192.png")=="bergen icon-192.png"
  @test occursin("<meta name=\"apple-mobile-web-app-title\" content=\"Tango Bergen\">",r("index.html"))
@@ -1768,12 +1771,14 @@ end
  @test only(er)=="Ukjent kolonne «Typo». Gyldige kolonner: $(join(TK.TABLE_COLUMNS,", "))."
 end
 include("scan_tests.jl")
+include("correction_json_tests.jl")
 @testset "event form on legg-til.html" begin
  TK=TangoKalender; T=Date(2026,12,1)
  for l in TK.LANGS
   h=TK.legg_til_html(;lang=l); @test occursin("id=\"f-form\"",h) && occursin("var TKF=",h) && occursin(TK.submit_form_url(),h)   # the form, and the GitHub form as the way out
   cfg=JSON.parse(match(r"var TKF=(\{.*?\});\n",h)[1])
   @test cfg["city"]==TK.site_city() && length(cfg["wd"])==7
+  @test cfg["correctUrl"]==TK.correct_form_url() && occursin("id=\"f-edit\"",h) && occursin("id=\"f-scope-series\"",h)   # correcting an event of the calendar
   @test cfg["keys"]==[f.key for f in TK.form_fields()] && cfg["jsonUrl"]==TK.json_form_url() && cfg["lang"]==findfirst(==(l),TK.LANGS)-1
   @test cfg["base"]==(l=="nb" ? "" : "../")*"skjema/" && all(!isempty,values(cfg["T"])) && cfg["ui"]==cfg["lang"]
  end
@@ -1808,6 +1813,26 @@ include("scan_tests.jl")
     code,out=run_("en/"*TK.ADD_PAGE,Dict("values"=>merge(values,Dict("title-nb"=>"TaNgo MiLonga","start"=>"8 pm","link"=>"x.no/m")),"types"=>["milonga"]))
     r=JSON.parse(out); @test any(startswith("«Title» mixes capitals"),r["problems"]) && "«Start time»: «8 pm» is not a time (HH:MM)." in r["problems"]
     @test any(n->n==["f-link","Stored as «https://x.no/m» – check that the link works."],r["notes"]) && occursin("Friday 15 Jan",r["card"])
+    # a correction: «Rett opp» on the event's page leads to ?rett=<id>, the form loads the event from events.json and sends {"correct": …}
+    id="otra-milonga-2026-12-14"; ep=read(joinpath(d,"arrangement",id,"index.html"),String)
+    @test occursin("href=\"../../$(TK.ADD_PAGE)?rett=$id#skjema\"",ep) && !occursin("rett-arrangement.yml",ep)
+    old=first(e["id"] for e in load_events(TREE) if Date(first(e["start"],10))<T-Day(30) && TK._haspage(e))   # a past event keeps the GitHub form
+    @test occursin("rett-arrangement.yml",read(joinpath(d,"arrangement",old,"index.html"),String))
+    code,out=run_(TK.ADD_PAGE,Dict("rett"=>id,"values"=>Dict("dj"=>"TDJ Ana","comment"=>"Ny DJ"),"checks"=>["cancelled"]))
+    r=JSON.parse(out); @test code==0 && r["fetched"]==["events.json","skjema/skjema.wasm"] && isempty(r["problems"]) && !r["sendDisabled"] && r["repHidden"]
+    @test r["filled"]["title"]=="Otra Milonga" && r["filled"]["date"]=="2026-12-14" && r["filled"]["start"]=="20:00" && r["filled"]["end"]=="00:00"
+    @test r["filled"]["sendDisabled"] && occursin("Ingen endringer ennå",r["filled"]["problems"])            # nothing to send until something changes
+    @test occursin("Du retter «Otra Milonga»",r["editNote"]) && startswith(r["sendText"],"Send rettelsen") && occursin("AVLYST",r["card"]) && occursin("DJ Ana",r["card"])
+    @test startswith(r["sendUrl"],TK.json_form_url()*"&title=Rettelse") && occursin("&json=",r["sendUrl"])
+    c=TK.json_correction(r["json"]); @test c["correct"]==id && c["scope"]=="one" && c["comment"]=="Ny DJ"
+    mktempdir() do d2   # and the robot applies what the page sends
+     root=joinpath(d2,"events"); cp(TREE,root); u,errs,ch=TK.apply_json_correction(c,root;today=T)
+     @test isempty(errs) && length(u)==1 && Set(first.(ch))==Set(["Status","DJ"]) && u[1][2]["dj"]=="Ana" && u[1][2]["status"]=="cancelled"
+    end
+    code,out=run_(TK.ADD_PAGE,Dict("rett"=>id,"checks"=>["scope-series"],"unchecks"=>["scope-one"],"values"=>Dict("date"=>"2026-12-15")))
+    r=JSON.parse(out); @test r["sendDisabled"] && any(m->occursin("én dato om gangen",m),r["problems"])
+    code,out=run_("en/"*TK.ADD_PAGE,Dict("rett"=>"no-such-event-2026-12-14"))   # not among the upcoming events: the GitHub correction form
+    r=JSON.parse(out); @test occursin("rett-arrangement.yml&amp;arrangement_id=no-such-event-2026-12-14",r["filled"]["problems"]) && occursin("Correct it on GitHub",r["filled"]["problems"])
    end
   end
  end

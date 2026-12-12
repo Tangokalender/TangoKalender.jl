@@ -81,7 +81,7 @@ that differ; corrections show the card with insertions and deletions next to the
 ## The form on legg-til.html (since 2026-12-12)
 
 The demo page became the form in `legg-til.html#skjema` (`src/render/form.jl`). `julia --project=wasm wasm/build.jl`
-compiles `wasm/form.jl` into `assets/form/skjema.wasm` (838 KB, about 230 KB gzip) and copies WasmCodegen's host
+compiles `wasm/form.jl` into `assets/form/skjema.wasm` (880 KB, about 240 KB gzip) and copies WasmCodegen's host
 `julia.mjs` (15 KB) beside it; both are committed, and `write_site` puts them in `skjema/` at the site root.
 
 - **Who pays for it:** only `legg-til.html` refers to the module, and its script fetches it on the first focus, click
@@ -92,13 +92,19 @@ compiles `wasm/form.jl` into `assets/form/skjema.wasm` (838 KB, about 230 KB gzi
   `_t`, `event_text`; the form path has no `Regex` (`src/scan.jl`). `form.jl` adds the page's rules: title, type, date,
   start time, venue and organiser must be filled in, a new event can't be in the past, a new milonga names its DJ.
 - The page starts the form over and sets every field after each change (about 25 `set_field` calls), so the module
-  needs no rules about the order of edits. Messages are Norwegian on all three language pages for now.
+  needs no rules about the order of edits. Messages and field names follow the page's language (nb, en, es).
 - Decided 2026-12-12: times are typed as 24-hour text («20:30», «2030», «kl. 20»; no AM/PM); no city field (the
   robot fills in the site's city); a new milonga must name its DJ, and «TBA» is accepted and stored as written. The DJ
   rule is enforced in this form only for now (the issue forms, the spreadsheet and JSON don't have it); adding it to
   the intake is a later question.
-- Not there yet: correcting an existing event (the robot has no JSON route for corrections); an event of the
-  calendar can be used as the template of a new one. `[texts]` overrides from `site.toml` don't reach the module.
+- **Corrections (since 2026-12-12):** «Rett opp» on an upcoming event's page opens `legg-til.html?rett=<id>#skjema`.
+  The form fetches `events.json`, fills in the event, and the module keeps it as «before», so the card marks what
+  changes. Extra controls: cancelled, «this date / this and later dates in the series», a comment. It sends
+  `{"correct": id, "scope": …, "comment": …, "event": …}` through the same JSON issue form; `from-issue` applies what
+  differs from the stored event with the rules of the existing correction form (`apply_json_correction`). Past events
+  aren't in `events.json`: their «Rett opp» stays the GitHub correction form, which is also the way out when the
+  event isn't found or the module can't run. An event of the calendar can also be the template of a new one.
+- `[texts]` overrides from `site.toml` don't reach the module.
 - Tested in Node only (`test/js/form.mjs` runs the page script against a stand-in for the DOM and compares the
   module with native Julia; Node 24+). **No browser has run it from here.** To try it, serve a built site over HTTP
   (a module can't be fetched from `file://`):

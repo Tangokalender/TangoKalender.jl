@@ -118,8 +118,10 @@ end
 
 Parse a JSON submission (one event or an array), validate it against the submission schema, and build stored
 v2 events: Oslo offsets recomputed, ids/series/metadata set by the bot. Errors are Norwegian.
+`fresh=false` is for an event that is already in the calendar (`apply_json_correction`): its date may have been, and
+the capitals rule is left to the correction, which holds only what changed to it.
 """
-function events_from_json(text::AbstractString; issue_url=nothing, today::Date=Dates.today(), notes::Vector{String}=String[])
+function events_from_json(text::AbstractString; issue_url=nothing, today::Date=Dates.today(), notes::Vector{String}=String[], fresh::Bool=true)
  errs=String[]; err(m)=push!(errs,m); fail()=(JSON.Object{String,Any}[],errs)
  raw=_extract_json(text); isnothing(raw) && (err("Fant ingen JSON i feltet. Lim inn svaret fra KI-assistenten (det som starter med { eller [)."); return fail())
  data=try JSON.parse(raw) catch e; err("JSON-en kan ikke leses: $(first(split(sprint(showerror,e),'\n')))"); return fail() end
@@ -147,7 +149,7 @@ function events_from_json(text::AbstractString; issue_url=nothing, today::Date=D
  for (k,x) in enumerate(items)
   at=multi ? "[$(k-1)] " : ""
   st=_local(x["start"]); isnothing(st) && (err("$(at)«start» er ikke en gyldig dato."); continue)
-  d,t=st; d<today && err("$(at)«start» ($d) har allerede vært.")
+  d,t=st; fresh && d<today && err("$(at)«start» ($d) har allerede vært.")
   note!(n)=isnothing(n) || n in notes || push!(notes,n)
   if get(x,"dj",nothing) isa AbstractString   # «TDJ Ana» → «Ana», noted
    x["dj"],djnote=_strip_dj_prefix(x["dj"]); note!(djnote)
@@ -168,9 +170,9 @@ function events_from_json(text::AbstractString; issue_url=nothing, today::Date=D
   for (k2,tv,kind) in (("organizer",get(x,"organizer",nothing),:title),("venue.name",get(vn,"name",nothing),:title),
                        ("venue.address",get(vn,"address",nothing),:title),("dj",get(x,"dj",nothing),:name),
                        (("teachers",t,:name) for t in (get(x,"teachers",nothing) isa AbstractVector ? x["teachers"] : []))...)
-   tv=_none(tv); tv isa AbstractString && (m=_caps_problem(k2,tv;kind); isnothing(m) || err(at*m))
+   tv=_none(tv); fresh && tv isa AbstractString && (m=_caps_problem(k2,tv;kind); isnothing(m) || err(at*m))
   end
-  for (k2,long) in (("title",false),("description",true))   # no all-caps or creatively capitalised text, in any language
+  for (k2,long) in (fresh ? (("title",false),("description",true)) : ())   # no all-caps or creatively capitalised text, in any language
    kind=long ? :text : :title
    tv=_none(get(x,k2,nothing)); tv isa AbstractString && (m=_caps_problem(k2,tv;kind); isnothing(m) || err(at*m))
    tr=get(x,"translations",nothing); tr isa AbstractDict || continue
@@ -186,7 +188,7 @@ function events_from_json(text::AbstractString; issue_url=nothing, today::Date=D
    else _stamp(en[1],en[2]) end
   id="$(slugs[k])-$(Dates.format(d,"yyyy-mm-dd"))"; id in seen && (err("$(at)samme arrangement og dato finnes to ganger ($id)."); continue); push!(seen,id)
   v=x["venue"]
-  for (f,n) in ("name"=>"venue.name","address"=>"venue.address"); isnothing(_none(get(v,f,nothing))) && err("$(at)«$n» må fylles ut."); end
+  for (f,n) in ("name"=>"venue.name","address"=>"venue.address"); fresh && isnothing(_none(get(v,f,nothing))) && err("$(at)«$n» må fylles ut."); end
   lang=something(_none(get(x,"lang",nothing)),"nb")
   vurl=_none(get(x,"video_url",nothing)); video=isnothing(vurl) ? nothing : _video_from_url(vurl)
   !isnothing(vurl) && isnothing(video) && err("$(at)«video_url» må være en lenke til YouTube eller Vimeo.")

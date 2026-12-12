@@ -107,7 +107,8 @@ function build()
  !isnothing(d) && isnothing(BEFORE[]) && d<TODAY[] && push!(p,TK._t("form.msg.past",_label("date"),TK._ymd_str(d)))   # as the robot answers
  !isnothing(d) && isnothing(TK._hm_of(e.start)) && isnothing(e.end_) && !badstart &&
   push!(p,TK._t("form.msg.starttime",_label("start_time")))
- (isnothing(e.venue) || isnothing(e.venue.name)) && miss("venue.name"); isnothing(e.organizer) && miss("organizer")
+ b=BEFORE[]   # a stored event without a venue yet can be corrected without one
+ (isnothing(e.venue) || isnothing(e.venue.name)) && (isnothing(b) || !isempty(_kept(b,"venue.name"))) && miss("venue.name"); isnothing(e.organizer) && miss("organizer")
  # a new milonga names its DJ; «TBA» is fine when it isn't settled and is stored as written (decided 2026-12-12: enforced in this form only for now, perhaps in the intake later; stored events are not held to it)
  isnothing(BEFORE[]) && "milonga" in e.types && isnothing(e.dj) && push!(p,TK._t("form.msg.dj"))
  isempty(e.id) && !isnothing(d) && (e=TK._put(e,Val(:id),TK.form_id(e)))
