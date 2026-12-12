@@ -7,7 +7,7 @@ Anyone with a (free) GitHub account can submit events; an editor reviews them be
 |:--|:--|:--|
 | One event | «Nytt arrangement» | A single event, or a simple weekly series («Gjentas: Ukentlig»). |
 | Spreadsheet | «Nytt arrangement (fra tabell)» | Many dates: row 1 the column names, row 2 what all rows share, the rest only what differs. |
-| AI | «Nytt arrangement (JSON fra KI)» | An AI assistant turns an event page into JSON, using the prompt on the site. |
+| JSON | «Nytt arrangement (JSON)» | An AI assistant turns an event page into JSON, using the prompt on the site. (The experimental form page sends its JSON here too.) |
 | Correction | «Rett opp» on each event | Change or cancel one date, or all later dates in its series. A blank field means unchanged; `-` clears. |
 
 ## What the intake bot does

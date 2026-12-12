@@ -97,7 +97,7 @@ function _from_issue(body_file,opts)
  events,errs=if haskey(form,"Tabell")   # «Nytt arrangement (fra tabell)»: cells pasted from a spreadsheet
   ev,er=events_from_table(form["Tabell"]; issue_url=get(opts,"issue-url",nothing), today, notes)
   isempty(_checked(get(form,"Samtykke",""))) ? (empty(ev),[er;"«Samtykke» må krysses av."]) : (ev,er)
- elseif haskey(form,"JSON")   # «Nytt arrangement (JSON fra KI)»
+ elseif haskey(form,"JSON")   # «Nytt arrangement (JSON)»: from the form on the site, or from an AI assistant
   ev,er=events_from_json(form["JSON"]; issue_url=get(opts,"issue-url",nothing), today, notes)
   isempty(_checked(get(form,"Samtykke",""))) ? (empty(ev),[er;"«Samtykke» må krysses av."]) : (ev,er)
  else

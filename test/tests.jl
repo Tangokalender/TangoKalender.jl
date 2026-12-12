@@ -1728,7 +1728,7 @@ end
  notes=String[]; ev,er=TK.events_from_form(merge(f,Dict("Lenke"=>"Aftenposten.no"));today=T,notes)
  @test isempty(er) && only(ev)["link"]=="https://Aftenposten.no" && only(notes)=="«Lenke»: «Aftenposten.no» er lagret som «https://Aftenposten.no»."
  @test first(TK._fix_link("Lenke","www.tango.no/milonga?x=1"))=="https://www.tango.no/milonga?x=1" && first(TK._fix_link("Lenke","https://x.org"))=="https://x.org"
- _,er=TK.events_from_form(merge(f,Dict("Lenke"=>"se Facebook"));today=T); @test only(er)=="«Lenke» må være en nettadresse som begynner med https://."
+ _,er=TK.events_from_form(merge(f,Dict("Lenke"=>"se Facebook"));today=T); @test only(er)=="«Lenke» må være en nettadresse som begynner med https:// eller http://."
  # the spreadsheet (through the form) and JSON without a link
  tab="Tittel\tType\tDato\tStarttid\tSted\tAdresse\tArrangør\tPris (kr)\nSolidaritetsmilonga\tMilonga\t2026-12-19\t20:00\tSalen\tGate 1\tOrg\tTBA\n"
  notes=String[]; ev,er=TK.events_from_table(tab;today=T,notes); @test isempty(er) && length(ev)==1 && length(notes)==1

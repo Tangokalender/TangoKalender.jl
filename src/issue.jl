@@ -299,7 +299,7 @@ function _parse_field(label::AbstractString,s::AbstractString)
  elseif label in ("Starttid","Sluttid")
   t=_time(s;allow24=label=="Sluttid"); isnothing(t) ? bad("«$label» må være et klokkeslett, f.eks. 20:30 eller 2030 (fikk «$s»).") : (t,nothing)
  elseif label=="Lenke"
-  occursin(r"^https?://\S+$",s) ? (s,nothing) : bad("«Lenke» må være en nettadresse som begynner med https://.")
+  occursin(r"^https?://\S+$",s) ? (s,nothing) : bad("«Lenke» må være en nettadresse som begynner med https:// eller http://.")
  elseif label=="Pris (kr)"   # (price, pay_what_you_can)
   v=_parse_price(s); isnothing(v) ? bad("«Pris (kr)» må være et helt tall (fikk «$s»). Er inngangen frivillig, kryss av for «Betal det du kan»; prisen er da et forslag og kan stå tom.") : (v,nothing)
  elseif label in last.(PRICE_FIELDS)

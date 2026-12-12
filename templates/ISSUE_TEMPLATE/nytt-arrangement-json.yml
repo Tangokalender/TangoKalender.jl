@@ -1,23 +1,27 @@
-# JSON produced by an LLM from an existing event page – see {{site_url}}/legg-til.html#ki
+# An event as JSON: filled in by the form on the site (the link there carries the JSON), or produced by an LLM from an
+# existing event page – see {{site_url}}/legg-til.html#ki
 # The «JSON» label is the key read by from-issue (events_from_json in src/submission.jl).
-name: Nytt arrangement (JSON fra KI)
-description: Lim inn JSON som en KI-assistent (Copilot, Gemini, ChatGPT …) har laget fra en arrangementsside.
+name: Nytt arrangement (JSON)
+description: Arrangementet ferdig utfylt fra skjemaet på nettsiden, eller JSON som en KI-assistent har laget fra en arrangementsside.
 title: "[Arrangement]: "
 labels: ["nytt-arrangement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Har du arrangementet på Facebook eller en nettside? Følg veiledningen på
-        [**Bruk KI til å legge inn arrangementer**]({{site_url}}/legg-til.html#ki):
-        kopier ledeteksten, lim den og arrangementsteksten inn i en KI-assistent, og lim svaret inn her.
-        En robot sjekker JSON-en og lager et forslag som en redaktør ser over. **Les over svaret først** –
-        KI kan ta feil.
+        **Kommer du fra skjemaet på nettsiden?** Da er feltet under allerede fylt ut: kryss av for samtykke nederst og
+        send inn.
+
+        **Bruker du en KI-assistent?** Følg veiledningen på
+        [**Bruk KI til å legge inn arrangementer**]({{site_url}}/legg-til.html#ki): kopier ledeteksten, lim den og
+        arrangementsteksten inn i assistenten, og lim svaret inn her. **Les over svaret først** – KI kan ta feil.
+
+        En robot sjekker innholdet og lager et forslag som en redaktør ser over.
   - type: textarea
     id: json
     attributes:
       label: JSON
-      description: Hele svaret fra KI-assistenten (ett arrangement eller en liste med flere datoer).
+      description: Fylt ut automatisk fra skjemaet på nettsiden, eller hele svaret fra KI-assistenten (ett arrangement eller en liste med flere datoer).
       render: json
     validations:
       required: true

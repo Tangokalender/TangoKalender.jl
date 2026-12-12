@@ -15,7 +15,8 @@ console.log('empty form:', fill({}).problems);
 const ev = { lang: 'nb', title: 'MILONGA PÅ LØKKA', other_title: 'Milonga at Løkka', es_title: 'Milonga en Løkka', es_description: 'Traé algo rico.', types: 'milonga,class',
   date: '16.10.2026', start_time: 'kl. 20', end: '0030', 'venue.name': 'Løkka Dans', 'venue.address': 'Thorvald Meyers gate 1', organizer: 'Løkka Tango', dj: 'TDJ Ana', price_nok: '150 kr',
   description: 'Åpen for alle.', link: 'https://example.org/m' };
-let s = fill(ev); console.log(text(s.card)); console.log('problems:', s.problems); console.log(s.json);
+let s = fill({ ...ev, link: 'aftenposten.no/m' }); console.log('notes:', s.notes);
+s = fill(ev); console.log(text(s.card)); console.log('problems:', s.problems, 'notes:', s.notes); console.log(s.json);
 for (const [k, v] of [['title', 'TaNgo MiLonga'], ['date', '31.02.2026'], ['date', '2026-09-30'], ['start_time', '8 pm'], ['end', '25:00'], ['price_nok', 'gratis'], ['price_nok', 'betal det du kan, forslag 100'], ['dj', ''], ['link', 'aftenposten.no']])
   console.log(`${k} = «${v}» →`, fill({ ...ev, [k]: v }).problems.join(' | ') || 'ok', k === 'price_nok' ? JSON.parse(fill({ ...ev, [k]: v }).json).pay_what_you_can : '');
 for (const l of [1, 2, 0]) { x.set_lang(l); console.log(text(fill(ev).card).split('\n').slice(0, 2).join('\n')); }

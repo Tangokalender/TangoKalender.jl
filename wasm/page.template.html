@@ -37,6 +37,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--wine);outline-of
 .card+.card{margin-top:8px}
 ul.problems{margin:8px 0 0;padding:0;list-style:none}
 ul.problems li{border-left:3px solid var(--bad);background:#fbeceb;padding:5px 9px;margin:4px 0;font-size:.88rem;border-radius:0 5px 5px 0}
+.note{font-size:.8rem;color:#6b4e00;background:var(--new);border-radius:5px;padding:3px 8px;margin:4px 0 0}
 .ok{border-left:3px solid #2f7d4f;background:#e9f5ee;padding:5px 9px;margin:8px 0 0;font-size:.88rem;border-radius:0 5px 5px 0}
 .dates{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
 .dates span{font-size:.8rem;border-radius:5px;padding:2px 7px;border:1px solid var(--line);background:#fff}
@@ -245,6 +246,14 @@ function update() {
     if (rep) { monthOptions(); pushRepeat(); lastRep = JSON.parse(get(x.repeat_state())); } else lastRep = null;
   } catch (e) { fatal('Modulen stoppet: ' + e); return; }
   $('timing').textContent = (performance.now() - t0).toFixed(1) + ' ms';
+  for (const n of document.querySelectorAll('.note')) n.remove();   // what was stored differently from what was typed, under its field
+  const l = langs(), main = l.nb || !l.en ? 'nb' : 'en', other = main === 'nb' ? 'en' : 'nb';
+  const control = { title: 'title-' + main, description: 'desc-' + main, other_title: 'title-' + other, other_description: 'desc-' + other, es_title: 'title-es',
+    es_description: 'desc-es', 'venue.name': 'venue', 'venue.address': 'address', organizer: 'org', dj: 'dj', link: 'link', flyer_url: 'flyer' };
+  for (let i = 0; i + 1 < last.notes.length; i += 2) {
+    const at = control[last.notes[i]] && $(control[last.notes[i]]); if (!at) continue;
+    const n = document.createElement('div'); n.className = 'note'; n.textContent = last.notes[i + 1]; at.after(n);
+  }
   $('card').innerHTML = last.card;
   $('cardhead').textContent = before ? 'Forhåndsvisning – endringer er markert' : 'Forhåndsvisning';
   const problems = [...last.problems, ...(lastRep ? lastRep.problems.filter((p) => !last.problems.includes(p)) : [])];

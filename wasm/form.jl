@@ -19,6 +19,7 @@ _out(s::String)=(resize!(OUT,ncodeunits(s)); copyto!(OUT,codeunits(s)); Int32(le
 const FIELDS=TK.form_fields()
 const EV=Ref(TK.Event())
 const ERR=fill("",length(FIELDS))          # what `set_field` refused, per field
+const NOTE=fill("",length(FIELDS))         # what `set_field` stored differently from what was typed, per field
 const BEFORE=Ref{Union{Nothing,TK.Event}}(nothing)
 const TODAY=Ref(Date(2026,1,1))
 # repeat options
@@ -27,16 +28,44 @@ const REP=fill("",8)
 
 _req()=String(strip(String(copy(IN))))
 "Start filling in the form from nothing."
-begin_form()::Int32=(EV[]=TK.Event(); fill!(ERR,""); Int32(0))
+begin_form()::Int32=(EV[]=TK.Event(); fill!(ERR,""); fill!(NOTE,""); Int32(0))
 "Set field `i` of `FIELDS` from the request text, through the editors' `set_field`; 1 when the text was refused."
 function set_field(i::Int32)::Int32
  1<=i<=length(FIELDS) || return Int32(0)
  try
-  EV[]=TK.set_field(EV[],FIELDS[i],_req()); ERR[i]=""; Int32(0)
+  f=FIELDS[i]; typed=_req(); EV[]=TK.set_field(EV[],f,typed); ERR[i]=""
+  if f.kind in (:text,:longtext,:url)   # tell the sender what was tidied: capitals, «TDJ Ana», https:// in front of «x.no»
+   kept=_kept(EV[],f.key)
+   NOTE[i]=kept==typed ? "" : f.kind===:url ? "Lagret som «$kept» – sjekk at lenken virker." : "Lagret som «$kept»."
+  end
+  Int32(0)
  catch err
   err isa ArgumentError || rethrow()
   m=err.msg; ERR[i]=m isa String ? m : "«$(FIELDS[i].label)»: verdien kunne ikke leses."; Int32(1)
  end
+end
+"The text the event holds for form field `k` (the text fields; `field_text` reads through JSON and doesn't compile to Wasm yet)."
+function _kept(e::TK.Event, k::String)
+ v=e.venue; ts=e.translations; o=isnothing(ts) ? nothing : TK._other_lang(e)=="en" ? ts.en : ts.nb; es=isnothing(ts) ? nothing : ts.es
+ x=k=="title" ? e.title : k=="description" ? e.description : k=="organizer" ? e.organizer : k=="dj" ? e.dj : k=="link" ? e.link :
+  k=="flyer_url" ? e.flyer_url : k=="venue.name" ? (isnothing(v) ? nothing : v.name) : k=="venue.address" ? (isnothing(v) ? nothing : v.address) :
+  k=="other_title" ? (isnothing(o) ? nothing : o.title) : k=="other_description" ? (isnothing(o) ? nothing : o.description) :
+  k=="es_title" ? (isnothing(es) ? nothing : es.title) : k=="es_description" ? (isnothing(es) ? nothing : es.description) : nothing
+ something(x,"")
+end
+"""
+A `check` message («link: "x" must start with …», English, by JSON key) as the page says it: the field's Norwegian
+label and a plain sentence. Unknown messages keep their English text after the label.
+"""
+function _nb(m::String)
+ i=findfirst(':',m); isnothing(i) && return m
+ key=String(SubString(m,1,prevind(m,i))); label=key
+ for f in FIELDS; (f.key==key || key in f.checks) && (label=f.label; break); end
+ why=endswith(m,"must not be empty") ? "mangler." : endswith(m,"needs at least one type") ? "velg minst én." :
+  endswith(m,"must start with http:// or https://") ? "må være en nettadresse som begynner med https:// eller http://." :
+  endswith(m,"must not be negative") ? "kan ikke være et negativt tall." : endswith(m,"is not a YouTube id") ? "er ikke en YouTube-lenke." :
+  occursin("must be YYYY-MM-DD",m) ? "er ikke en gyldig dato eller tid." : String(strip(SubString(m,nextind(m,i))))
+ "«$label»: $why"
 end
 "The id of the stored event being corrected (a new event gets its id from its title and date)."
 set_id()::Int32=(EV[]=TK._put(EV[],Val(:id),_req()); Int32(0))
@@ -59,6 +88,8 @@ function build()
   k=="date" && (baddate=true); k=="start_time" && (badstart=true)
  end
  d=TK._ymd(e.start)
+ isempty(e.title) && !any(startswith("«Tittel»"),p) && push!(p,"«Tittel» mangler.")
+ isempty(e.types) && push!(p,"«Type»: velg minst én.")
  isnothing(d) && !baddate && push!(p,"«Dato» mangler.")
  !isnothing(d) && isnothing(BEFORE[]) && d<TODAY[] && push!(p,"«Dato» ($(TK._ymd_str(d))) har allerede vært.")   # as the robot answers
  !isnothing(d) && isnothing(TK._hm_of(e.start)) && isnothing(e.end_) && !badstart &&
@@ -101,11 +132,13 @@ _strings(io::IO,v::Vector{String})=(print(io,'['); for (i,s) in enumerate(v); i>
 "The event as JSON, with only the keys that have a value."
 _json(e::TK.Event)=rstrip(TK.event_text(e,String[k for k in TK.new_event_keys() if !TK._withfield(isnothing,e,k)]))
 
-"The answer after every change: `{problems, card, changed, json}`; `card` marks changes when there is a stored event."
+"The answer after every change: `{problems, notes, card, changed, json}`; `card` marks changes when there is a stored event."
 function state()::Int32
- e,p=build(); isempty(p) && append!(p,TK.check(e))
+ e,p=build(); isempty(p) && append!(p,String[_nb(m) for m in TK.check(e)])
  b=BEFORE[]; io=IOBuffer()
  print(io,"{\"problems\":"); _strings(io,p)
+ notes=String[]; for (i,m) in enumerate(NOTE); isempty(m) || push!(notes,FIELDS[i].key,m); end   # key, note, key, note …
+ print(io,",\"notes\":"); _strings(io,notes)
  print(io,",\"card\":",JSON.json(_html(TK.card_lines(_view(e);before=_view(b),width=64))))
  print(io,",\"changed\":",isnothing(b) || _json(b)!=_json(e) ? "true" : "false",",\"json\":",JSON.json(_json(e)),"}")
  _out(String(take!(io)))
@@ -137,7 +170,7 @@ function repeat_state()::Int32
    if d in taken; push!(exists,TK._ymd_str(d)); continue; end
    e=TK.repeat_event(t,d;series,today=TODAY[])
    e=TK._put(e,Val(:status),t.status); e=TK._put(e,Val(:first_seen),nothing)   # the robot sets these on arrival
-   for m in TK.check(e); push!(p,"$(e.id): $m"); end
+   for m in TK.check(e); push!(p,"$(TK._ymd_str(d)): $(_nb(m))"); end
    push!(new,TK._ymd_str(d)); push!(texts,_json(e)); length(cards)<3 && push!(cards,_html(TK.card_lines(_view(e);before=_view(t),width=64)))
   end
  end
