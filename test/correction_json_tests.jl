@@ -25,6 +25,14 @@
   x=sub(e); x["video"]=Dict("platform"=>"youtube","id"=>"dQw4w9WgXcQ"); u,errs,ch=TK.apply_json_correction(corr(x),root;today=T)
   @test isempty(errs) && u[1][2]["video"]==x["video"] && first.(ch)==["Video"]
   x["video"]=Dict("platform"=>"youtube","id"=>"nope"); @test any(m->occursin("YouTube eller Vimeo",m),TK.apply_json_correction(corr(x),root;today=T)[2])
+  # only the changed fields (what the form sends): the rest is the stored event; `null` removes
+  for o in JSON.parsefile.(TK.event_files(root)); Date(first(o["start"],10))>=T || continue
+   u,errs,ch=TK.apply_json_correction(Dict{String,Any}("correct"=>o["id"],"changes"=>Dict{String,Any}("organizer"=>"Ny Arrangør")),root;today=T)
+   @test isempty(errs) && first.(ch)==["Arrangør"] && all(u[1][2][k]==o[k] for k in keys(o) if !(k in ("organizer","last_verified")))
+  end
+  u,errs,ch=TK.apply_json_correction(Dict{String,Any}("correct"=>e["id"],"changes"=>Dict{String,Any}("dj"=>nothing,"id"=>"x","end"=>nothing)),root;today=T)
+  @test isempty(errs) && isnothing(u[1][2]["dj"]) && isnothing(u[1][2]["end"]) && u[1][2]["id"]==e["id"]
+  @test any(m->occursin("«changes» eller «event»",m),TK.apply_json_correction(Dict{String,Any}("correct"=>e["id"]),root;today=T)[2])
   # the town of the venue (not in the issue form): changed by the form on the site, the rest of the venue kept
   x=sub(e); x["venue"]["city"]="Oppegård"; u,errs,ch=TK.apply_json_correction(corr(x),root;today=T)
   @test isempty(errs) && u[1][2]["venue"]==merge(e["venue"],Dict("city"=>"Oppegård")) && ch==[("By",e["venue"]["city"],"Oppegård")]

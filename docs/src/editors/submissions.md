@@ -26,7 +26,8 @@ the submitter still needs a GitHub account and the bot and the review work as fo
 - **An event of the calendar** can be fetched as the template of a new one, or to be corrected.
 - **Corrections:** «Rett opp» on an upcoming event opens the form with the event filled in. The card marks what
   changes; the event can be cancelled, a comment added, and in a series the change can apply to this date or to this
-  and all later dates. The form sends `{"correct": "<id>", "scope": "one" or "series", "comment": …, "event": {…}}`;
+  and all later dates. The form sends `{"correct": "<id>", "scope": "one" or "series", "comment": …, "changes": {…}}`
+  with only the fields that changed (so the link stays short);
   the bot applies what differs from the stored event, by the rules of the correction form.
 
 The form's code is fetched when someone starts to use it, so the other pages, and visitors who don't use it, load

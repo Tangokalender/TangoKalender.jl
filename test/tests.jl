@@ -1831,6 +1831,7 @@ include("correction_json_tests.jl")
     @test occursin("Du retter «Otra Milonga»",r["editNote"]) && startswith(r["sendText"],"Send rettelsen") && occursin("AVLYST",r["card"]) && occursin("DJ Ana",r["card"])
     @test startswith(r["sendUrl"],TK.json_form_url()*"&title=Rettelse") && occursin("&json=",r["sendUrl"])
     c=TK.json_correction(r["json"]); @test c["correct"]==id && c["scope"]=="one" && c["comment"]=="Ny DJ"
+    @test Set(keys(c["changes"]))==Set(["dj","status"]) && !haskey(c,"event")   # only what changed travels, so a long description still fits in a link
     mktempdir() do d2   # and the robot applies what the page sends
      root=joinpath(d2,"events"); cp(TREE,root); u,errs,ch=TK.apply_json_correction(c,root;today=T)
      @test isempty(errs) && length(u)==1 && Set(first.(ch))==Set(["Status","DJ"]) && u[1][2]["dj"]=="Ana" && u[1][2]["status"]=="cancelled"

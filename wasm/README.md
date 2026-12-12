@@ -101,7 +101,7 @@ compiles `wasm/form.jl` into `assets/form/skjema.wasm` (880 KB, about 240 KB gzi
 - **Corrections (since 2026-12-12):** «Rett opp» on an upcoming event's page opens `legg-til.html?rett=<id>#skjema`.
   The form fetches `events.json`, fills in the event, and the module keeps it as «before», so the card marks what
   changes. Extra controls: cancelled, «this date / this and later dates in the series», a comment. It sends
-  `{"correct": id, "scope": …, "comment": …, "event": …}` through the same JSON issue form; `from-issue` applies what
+  `{"correct": id, "scope": …, "comment": …, "changes": …}` (only the changed fields) through the same JSON issue form; `from-issue` applies what
   differs from the stored event with the rules of the existing correction form (`apply_json_correction`). Past events
   aren't in `events.json`: their «Rett opp» stays the GitHub correction form, which is also the way out when the
   event isn't found or the module can't run. An event of the calendar can also be the template of a new one.

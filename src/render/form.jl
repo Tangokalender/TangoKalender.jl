@@ -264,7 +264,16 @@ function showLangs(){
 }
 function scope(){return edit&&edit.series&&$('scope-series').checked?'series':'one'}
 // A correction travels as {"correct": id, "scope": …, "comment": …, "event": the whole event as it should be}.
-function correction(json){return'{\n"correct": '+JSON.stringify(edit.id)+',\n"scope": "'+scope()+'",\n'+(val('comment')?'"comment": '+JSON.stringify(val('comment'))+',\n':'')+'"event": '+json+'\n}'}
+// A correction carries only what changed (a long description would not fit in a link): the fields that differ from the
+// event as the form was filled in, `null` for one that is gone.
+function correction(json){
+ var cur=JSON.parse(json),b=edit.before,ch={},k,o={correct:edit.id,scope:scope()};
+ if(val('comment'))o.comment=val('comment');
+ if(!b){o.event=cur;return JSON.stringify(o,null,1)}
+ for(k in cur)if(JSON.stringify(cur[k])!==JSON.stringify(b[k]))ch[k]=cur[k];
+ for(k in b)if(!(k in cur))ch[k]=null;
+ o.changes=ch;return JSON.stringify(o,null,1)
+}
 function onGitHub(id){   // the way out when the form can't correct this event: the correction form on GitHub
  $('problems').innerHTML='<p class="tkf-note">'+esc(T['edit.notfound'])+' <a href="'+esc(C.correctUrl+'&arrangement_id='+encodeURIComponent(id))+'" target="_blank" rel="noopener">'+esc(T['edit.github'])+'</a></p>';
 }
@@ -331,7 +340,7 @@ function fill(e,fix){
  $('cancelled').checked=e.status==='cancelled';if(several||e.flyer_url||e.video)$('more').open=true;$('rep').open=false;
  tplNote='';$('editnote').textContent=fmt(T['edit.note'],e.title||'',d0);
  edit={id:e.id,title:e.title,start:s,series:e.series,lang:e.lang,enddate:$('enddate').value};
- return load().then(function(){if(!x){onGitHub(e.id);return}showLangs();push();x.mark_before();update()});   // the form as filled in is «before»
+ return load().then(function(){if(!x){onGitHub(e.id);return}showLangs();push();x.mark_before();update();if(edit&&last&&last.json)edit.before=JSON.parse(last.json)});   // the form as filled in is «before»
 }
 function search(){
  var words=val('q').toLowerCase().split(/\s+/).filter(Boolean),list=feed||[];

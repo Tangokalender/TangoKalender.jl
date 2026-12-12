@@ -230,8 +230,9 @@ end
     json_correction(text) -> the correction in `text`, or nothing
 
 A correction as the form on the site sends it through the JSON issue form:
-`{"correct": "<id>", "scope": "one" | "series", "comment": "…", "event": {…}}`, with `event` as in a submission (the
-whole event as it should be). Anything else in the «JSON» field is a new event (`events_from_json`).
+`{"correct": "<id>", "scope": "one" | "series", "comment": "…", "changes": {…}}`, with in `changes` the fields that change, as in a
+submission (`null` removes one), so that a long description still fits in a link. `"event": {…}` with the whole event as
+it should be is read too. Anything else in the «JSON» field is a new event (`events_from_json`).
 """
 function json_correction(text::AbstractString)
  raw=_extract_json(text); isnothing(raw) && return nothing
@@ -270,11 +271,16 @@ series, a date change moves the file, the bot's fields are kept, later dates kee
 function apply_json_correction(data::AbstractDict, root::AbstractString; today::Date=Dates.today(), notes::Vector{String}=String[], consent::Bool=true)
  errs=String[]; none=(Tuple{String,JSON.Object{String,Any}}[],errs,Tuple{String,String,String}[])
  id=_s(get(data,"correct",nothing)); x=get(data,"event",nothing); scope=_s(get(data,"scope",nothing))
- x isa AbstractDict || (push!(errs,"«event» mangler: rettelsen må inneholde hele arrangementet slik det skal være."); return none)
+ ch=get(data,"changes",nothing)
+ x isa AbstractDict || ch isa AbstractDict || (push!(errs,"«changes» eller «event» mangler: rettelsen må inneholde feltene som endres, eller hele arrangementet slik det skal være."); return none)
  scope in ("","one","series") || (push!(errs,"«scope» må være «one» (bare denne datoen) eller «series» (denne og alle senere datoer i serien)."); return none)
  i=findfirst(file->_s(get(JSON.parsefile(file),"id",nothing))==id,event_files(root))
  isnothing(i) && (push!(errs,"Fant ikke arrangementet «$id». Det kan ha blitt endret eller fjernet."); return none)
  orig=JSON.parsefile(event_files(root)[i])
+ if !(x isa AbstractDict)   # only what changes: the stored event with those fields replaced (`null` = gone)
+  x=JSON.parse(JSON.json(orig)); foreach(k->k=="video" || delete!(x,k),BOT_FIELDS); delete!(x,"\$schema")
+  for (k,v) in ch; k in BOT_FIELDS && k!="video" && continue; x[k]=v; end
+ end
  x=JSON.parse(JSON.json(x)); v=get(x,"venue",nothing); v isa AbstractDict || (v=JSON.Object{String,Any}())   # a stored event may have no venue yet
  for k in ("name","address"); haskey(v,k) || (v[k]=nothing); end; x["venue"]=v
  ev,er=events_from_json(JSON.json(x); today, notes, fresh=false)
