@@ -1809,9 +1809,11 @@ include("correction_json_tests.jl")
     @test any(n->n==["f-link","Lagret som «https://x.no/m» – sjekk at lenken virker."],r["notes"])
     _,ev2=TK.events_from_json(r["json"];today=T) |> x->(x[2],x[1]); @test length(ev2)==3        # and the robot takes what the page sends
     # a venue just outside the city: the town can be changed (the site's city is the default)
-    code,out=run_(TK.ADD_PAGE,Dict("values"=>merge(values,Dict("city"=>"Oppegård")),"types"=>["milonga"]))
+    code,out=run_(TK.ADD_PAGE,Dict("values"=>merge(values,Dict("city"=>"Oppegård","video"=>"https://www.youtube.com/watch?v=dQw4w9WgXcQ")),"types"=>["milonga"]))
     r=JSON.parse(out); @test code==0 && isempty(r["problems"]) && JSON.parse(r["json"])["venue"]["city"]=="Oppegård"
-    @test TK.events_from_json(r["json"];today=T)[1][1]["venue"]["city"]=="Oppegård"
+    ev=TK.events_from_json(r["json"];today=T)[1][1]; @test ev["venue"]["city"]=="Oppegård" && ev["video"]==Dict("platform"=>"youtube","id"=>"dQw4w9WgXcQ")
+    code,out=run_(TK.ADD_PAGE,Dict("values"=>merge(values,Dict("video"=>"https://example.org/film")),"types"=>["milonga"]))
+    r=JSON.parse(out); @test code==0 && r["sendDisabled"] && any(m->occursin("YouTube",m),r["problems"])
     code,out=run_("es/"*TK.ADD_PAGE,Dict("values"=>Dict("title-nb"=>"Milonga")))
     r=JSON.parse(out); @test code==0 && r["fetched"]==["../skjema/skjema.wasm"] && r["sendDisabled"] && "Falta «Fecha»." in r["problems"] && "«Tipo»: elegí al menos uno." in r["problems"] && occursin("Precio no indicado",r["card"])
     code,out=run_("en/"*TK.ADD_PAGE,Dict("values"=>merge(values,Dict("title-nb"=>"TaNgo MiLonga","start"=>"8 pm","link"=>"x.no/m")),"types"=>["milonga"]))

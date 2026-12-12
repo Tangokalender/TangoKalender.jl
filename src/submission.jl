@@ -131,6 +131,8 @@ function events_from_json(text::AbstractString; issue_url=nothing, today::Date=D
   for (a,k) in FIELD_ALIASES
    haskey(x,a) && !haskey(x,k) && (x[k]=x[a]; delete!(x,a))
   end
+  vo=get(x,"video",nothing)   # the form on the site sends the stored form, {"platform", "id"}: read as its link
+  vo isa AbstractDict && isnothing(_none(get(x,"video_url",nothing))) && (x["video_url"]=(get(vo,"platform",nothing)=="vimeo" ? "https://vimeo.com/" : "https://youtu.be/")*_s(get(vo,"id",nothing)))
   foreach(k->delete!(x,k),BOT_FIELDS)   # the bot sets these itself
   if haskey(x,"type") && !haskey(x,"types")   # tolerate the singular form an assistant may still produce
    t=x["type"]; ts=t isa AbstractVector ? collect(t) : t=="class_and_social" ? ["class","milonga"] : t=="class_and_practica" ? ["class","practica"] : [t]

@@ -32,7 +32,7 @@ _strings!(
  "form.student"=>("Studentpris (kr)","Student price (NOK)","Precio para estudiantes (NOK)"),"form.class"=>("Kurspris (kr)","Class price (NOK)","Precio de la clase (NOK)"),
  "form.pwyc"=>("Betal det du kan","Pay what you can","A la gorra"),"form.pwyc.hint"=>("prisen er da et forslag","the price is then a suggestion","el precio es entonces una sugerencia"),
  "form.enddate"=>("Sluttdato","End date","Fecha final"),"form.enddate.hint"=>("bare over flere dager","only for several days","solo para varios días"),
- "form.flyer"=>("Flyer","Flyer","Flyer"),"form.flyer.hint"=>("lenke til bildet","link to the image","enlace a la imagen"),
+ "form.flyer"=>("Flyer","Flyer","Flyer"),"form.video"=>("Video","Video","Video"),"form.video.hint"=>("lenke til YouTube eller Vimeo","YouTube or Vimeo link","enlace de YouTube o Vimeo"),"form.flyer.hint"=>("lenke til bildet","link to the image","enlace a la imagen"),
  "form.rep"=>("Gjenta på flere datoer","Repeat on more dates","Repetir en más fechas"),
  "form.rep.unit"=>("Gjentas","Repeats","Se repite"),"form.rep.week"=>("Ukentlig","Weekly","Cada semana"),"form.rep.month"=>("Månedlig","Monthly","Cada mes"),
  "form.rep.every"=>("Hvor ofte","How often","Frecuencia"),"form.rep.n1"=>("hver","every","todas"),"form.rep.n2"=>("annenhver","every other","una de cada dos"),
@@ -173,7 +173,8 @@ $(_form_input("teachers",t("form.teachers"),t("form.teachers.hint")))
 <div class="tkf-row">$(_form_input("student",t("form.student");attrs=" inputmode=\"numeric\""))$(_form_input("class",t("form.class");attrs=" inputmode=\"numeric\""))</div>
 <div class="tkf-pills" style="margin-top:10px"><label><input type="checkbox" id="f-pwyc">$(_esc(t("form.pwyc"))) <span class="hint">&nbsp;($(_esc(t("form.pwyc.hint"))))</span></label></div>
 <label for="f-enddate">$(_esc(t("form.enddate")))$(_hint("form.enddate.hint"))</label><input type="date" id="f-enddate">
-$(_form_input("flyer",t("form.flyer"),t("form.flyer.hint");attrs=" inputmode=\"url\" placeholder=\"https://\""))</details>
+$(_form_input("flyer",t("form.flyer"),t("form.flyer.hint");attrs=" inputmode=\"url\" placeholder=\"https://\""))
+$(_form_input("video",t("form.video"),t("form.video.hint");attrs=" inputmode=\"url\" placeholder=\"https://\""))</details>
 <details id="f-rep"><summary>$(_esc(t("form.rep"))) <span class="hint" id="f-repsum"></span></summary>
 <div class="tkf-row"><div><label for="f-r-unit">$(_esc(t("form.rep.unit")))</label><select id="f-r-unit"><option value="week">$(_esc(t("form.rep.week")))</option><option value="month">$(_esc(t("form.rep.month")))</option></select></div>
 <div><label for="f-r-n">$(_esc(t("form.rep.every")))</label><select id="f-r-n">$(join(("<option value=\"$i\">$(_esc(t("form.rep.n$i")))</option>" for i in 1:4),""))</select></div>
@@ -237,7 +238,7 @@ function push(){
  setField('organizer',val('org'));setField('dj',val('dj'));setField('teachers',val('teachers'));
  setField('price_nok',val('price'));setField('pay_what_you_can',$('pwyc').checked?'ja':'');
  setField('student_price_nok',val('student'));setField('class_price_nok',val('class'));
- setField('link',val('link'));setField('flyer_url',val('flyer'));
+ setField('link',val('link'));setField('flyer_url',val('flyer'));setField('video',val('video'));
  if(edit){setField('status',$('cancelled').checked?'cancelled':'scheduled');put(edit.id);x.set_id()}   // a correction: the stored event's id
 }
 function weekday(d){return((new Date(d+'T12:00').getDay()+6)%7)+1}   // Monday 1 … Sunday 7
@@ -320,14 +321,14 @@ function fill(e,fix){
  $('date').value='';$('enddate').value='';$('start').value=s.length>10?s.slice(11,16):'';$('end').value=en.length>10?en.slice(11,16):'';
  $('venue').value=v.name||'';$('address').value=v.address||'';$('city').value=v.city||C.city;$('org').value=e.organizer||'';$('dj').value='';$('teachers').value=(e.teachers||[]).join(', ');
  $('price').value=e.price_nok==null?'':e.price_nok;$('student').value=e.student_price_nok==null?'':e.student_price_nok;$('class').value=e.class_price_nok==null?'':e.class_price_nok;
- $('pwyc').checked=e.pay_what_you_can===true;$('link').value='';$('flyer').value='';
+ $('pwyc').checked=e.pay_what_you_can===true;$('link').value='';$('flyer').value='';$('video').value='';
  if((e.teachers||[]).length||e.student_price_nok!=null||e.class_price_nok!=null||(e.music_style||[]).length)$('more').open=true;
  $('tpl').open=false;
  if(!fix){tplNote=fmt(T['template.note'],e.title||'');refresh();$('date').focus();return}
  var d0=s.slice(0,10),d1=en.slice(0,10),t0=s.length>10?s.slice(11,16):'',t1=en.length>10?en.slice(11,16):'';   // an end before 06-ish the next day is the same evening
  var several=en&&!(t1&&t0&&(d1===d0||(d1===nextDay(d0)&&t1<=t0)));
- $('date').value=d0;$('enddate').value=several?d1:'';$('dj').value=e.dj||'';$('link').value=e.link||'';$('flyer').value=e.flyer_url||'';
- $('cancelled').checked=e.status==='cancelled';if(several||e.flyer_url)$('more').open=true;$('rep').open=false;
+ $('date').value=d0;$('enddate').value=several?d1:'';$('dj').value=e.dj||'';$('link').value=e.link||'';$('flyer').value=e.flyer_url||'';$('video').value=e.video?(e.video.platform==='vimeo'?'https://vimeo.com/':'https://youtu.be/')+e.video.id:'';
+ $('cancelled').checked=e.status==='cancelled';if(several||e.flyer_url||e.video)$('more').open=true;$('rep').open=false;
  tplNote='';$('editnote').textContent=fmt(T['edit.note'],e.title||'',d0);
  edit={id:e.id,title:e.title,start:s,series:e.series,lang:e.lang,enddate:$('enddate').value};
  return load().then(function(){if(!x){onGitHub(e.id);return}showLangs();push();x.mark_before();update()});   // the form as filled in is «before»

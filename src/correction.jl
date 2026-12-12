@@ -246,7 +246,7 @@ function _correction_form(orig,new; series::Bool=false, consent::Bool=true, comm
  a=correction_fields(orig); b=correction_fields(new)
  f=Dict{String,String}("Arrangement-ID"=>a["arrangement_id"],"Gjelder"=>series ? SERIES_SCOPE : "","Samtykke"=>consent ? "- [x] ja" : "","Kommentar"=>String(comment))
  for (fid,label) in CORRECTION_IDS
-  fid in ("arrangement_id","video") && continue
+  fid=="arrangement_id" && continue
   a[fid]==b[fid] || (f[label]=isempty(b[fid]) ? "-" : b[fid])
  end
  f["Type"]=join(("- [x] $t" for t in _types(new)),"\n")
@@ -265,7 +265,7 @@ end
 
 Apply a `json_correction`: what differs between the stored event and the submitted one becomes a correction form, and
 `apply_correction` does the rest, so both routes follow the same rules (one date or this and later dates of the
-series, a date change moves the file, video and the bot's fields are kept, later dates keep what is their own).
+series, a date change moves the file, the bot's fields are kept, later dates keep what is their own).
 """
 function apply_json_correction(data::AbstractDict, root::AbstractString; today::Date=Dates.today(), notes::Vector{String}=String[], consent::Bool=true)
  errs=String[]; none=(Tuple{String,JSON.Object{String,Any}}[],errs,Tuple{String,String,String}[])

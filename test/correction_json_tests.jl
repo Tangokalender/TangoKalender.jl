@@ -2,7 +2,7 @@
 @testset "corrections as JSON (the form on the site)" begin
  T=Date(2026,10,1); TK=TangoKalender
  # a stored event as the form sends it back: local times, without the bot's fields
- sub(e)=(x=JSON.parse(JSON.json(e)); foreach(k->delete!(x,k),TK.BOT_FIELDS); delete!(x,"\$schema"); x["start"]=first(x["start"],16);
+ sub(e)=(x=JSON.parse(JSON.json(e)); foreach(k->k=="video" || delete!(x,k),TK.BOT_FIELDS); delete!(x,"\$schema"); x["start"]=first(x["start"],16);
   isnothing(get(x,"end",nothing)) || (x["end"]=first(x["end"],min(16,length(x["end"])))); x)
  mktempdir() do d
   root=joinpath(d,"events"); cp(TREE,root)
@@ -21,6 +21,10 @@
   @test all(n[k]==e[k] for k in ("id","series","source","source_url","first_seen","published_date","video","title","start","end","venue"))
   x=sub(e); x["music_style"]=String[]; x["dj"]=nothing; n=TK.apply_json_correction(corr(x),root;today=T)[1][1][2]
   @test isempty(n["music_style"])==true && isnothing(n["dj"])
+  # the video: set, changed and removed
+  x=sub(e); x["video"]=Dict("platform"=>"youtube","id"=>"dQw4w9WgXcQ"); u,errs,ch=TK.apply_json_correction(corr(x),root;today=T)
+  @test isempty(errs) && u[1][2]["video"]==x["video"] && first.(ch)==["Video"]
+  x["video"]=Dict("platform"=>"youtube","id"=>"nope"); @test any(m->occursin("YouTube eller Vimeo",m),TK.apply_json_correction(corr(x),root;today=T)[2])
   # the town of the venue (not in the issue form): changed by the form on the site, the rest of the venue kept
   x=sub(e); x["venue"]["city"]="Oppegård"; u,errs,ch=TK.apply_json_correction(corr(x),root;today=T)
   @test isempty(errs) && u[1][2]["venue"]==merge(e["venue"],Dict("city"=>"Oppegård")) && ch==[("By",e["venue"]["city"],"Oppegård")]
