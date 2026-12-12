@@ -1,24 +1,27 @@
-// node wasm/formtest.mjs : drive form.wasm as the page does (a new event, a repeat rule, an edit)
+// node wasm/formtest.mjs : drive form.wasm as the page does: a new event, what the editors' form refuses or tidies,
+// the preview language, a repeat rule, an edit. Prints what the page would show.
 import fs from 'node:fs';
 import { instantiate } from './julia.mjs';
 const { instance } = await instantiate(fs.readFileSync(new URL('./form.wasm', import.meta.url)));
+const KEYS = JSON.parse(fs.readFileSync(new URL('./demo/index.html', import.meta.url), 'utf8').match(/const KEYS = (\[.*?\]);/)[1]);
 const x = instance.exports, enc = new TextEncoder(), dec = new TextDecoder();
 const put = (s) => { const b = enc.encode(s); x.in_resize(b.length); b.forEach((v, i) => x.in_set(i + 1, v)); };
 const get = (n) => { const o = new Uint8Array(n); for (let i = 0; i < n; i++) o[i] = x.out_byte(i + 1); return dec.decode(o); };
-const F = (f, s) => { put(s); x.set_field(f); }, R = (f, s) => { put(s); x.set_repeat(f); };
+const fill = (fields, id) => { x.begin_form(); for (const [k, v] of Object.entries(fields)) { put(v); x.set_field(KEYS.indexOf(k) + 1); } if (id) { put(id); x.set_id(); } return JSON.parse(get(x.state())); };
+const R = (f, s) => { put(s); x.set_repeat(f); };
 const text = (h) => h.replace(/<span class="(new|old)">(.*?)<\/span>/g, (_, c, t) => c === 'new' ? `{+${t}+}` : `[-${t}-]`).replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-put('2026-12-12'); x.set_today();
-let s = JSON.parse(get(x.state())); console.log('empty form:', s.problems);
-F(1, 'Milonga på Løkka'); F(2, 'milonga,class'); F(4, '2026-10-16'); F(5, '20:00'); F(6, '00:30'); F(8, 'Løkka Dans'); F(9, 'Thorvald Meyers gate 1'); F(11, 'Løkka Tango'); F(15, '150');
-F(19, 'Åpen for alle.'); F(20, 'nb'); F(21, 'Milonga at Løkka'); F(23, 'Milonga en Løkka'); F(25, 'aftenposten.no');
-s = JSON.parse(get(x.state())); console.log(text(s.card)); console.log('problems:', s.problems);
-F(25, 'https://example.org/m'); s = JSON.parse(get(x.state())); console.log('problems:', s.problems, '\n', s.json);
-R(1, 'week'); R(2, '1'); R(5, '2026-11-13'); R(7, '2026-11-06, 6.11.2026');
-let r = JSON.parse(get(x.repeat_state())); console.log(r.dates, r.excepted, r.problems); console.log(text(r.cards[1]));
-console.log(JSON.parse(r.json).map((e) => e.id + ' ' + e.start + ' → ' + e.end).join('\n'));
-R(7, ''); R(1, 'month'); R(3, '-1'); R(4, '5'); R(5, ''); R(6, '4'); r = JSON.parse(get(x.repeat_state())); console.log('last Fridays:', r.dates);
-x.mark_before(); F(12, 'Ana'); F(15, '180'); F(3, 'cancelled'); x.set_lang(1);
-s = JSON.parse(get(x.state())); console.log(text(s.card), s.changed, s.problems);
-x.clear(); F(1, 'Milonga på Løkka'); F(2, 'milonga'); F(4, '2026-12-18'); F(5, '20:00'); F(6, '00:30'); F(8, 'Løkka Dans'); F(9, 'Thorvald Meyers gate 1'); F(11, 'Løkka Tango');
-F(16, 'ja'); F(14, 'traditional'); F(13, 'Ana, Bo'); F(21, 'Milonga at Løkka'); F(24, 'Abierta a todos.');
-R(1, 'week'); R(2, '2'); R(6, '2'); fs.writeFileSync(new URL('./sample-submission.json', import.meta.url), JSON.parse(get(x.repeat_state())).json);
+put('2026-10-01'); x.set_today();
+console.log('empty form:', fill({}).problems);
+const ev = { lang: 'nb', title: 'MILONGA PÅ LØKKA', other_title: 'Milonga at Løkka', es_title: 'Milonga en Løkka', es_description: 'Traé algo rico.', types: 'milonga,class',
+  date: '16.10.2026', start_time: 'kl. 20', end: '0030', 'venue.name': 'Løkka Dans', 'venue.address': 'Thorvald Meyers gate 1', organizer: 'Løkka Tango', dj: 'TDJ Ana', price_nok: '150 kr',
+  description: 'Åpen for alle.', link: 'https://example.org/m' };
+let s = fill(ev); console.log(text(s.card)); console.log('problems:', s.problems); console.log(s.json);
+for (const [k, v] of [['title', 'TaNgo MiLonga'], ['date', '31.02.2026'], ['date', '2026-09-30'], ['start_time', '8 pm'], ['end', '25:00'], ['price_nok', 'gratis'], ['price_nok', 'betal det du kan, forslag 100'], ['dj', ''], ['link', 'aftenposten.no']])
+  console.log(`${k} = «${v}» →`, fill({ ...ev, [k]: v }).problems.join(' | ') || 'ok', k === 'price_nok' ? JSON.parse(fill({ ...ev, [k]: v }).json).pay_what_you_can : '');
+for (const l of [1, 2, 0]) { x.set_lang(l); console.log(text(fill(ev).card).split('\n').slice(0, 2).join('\n')); }
+fill(ev); R(1, 'week'); R(2, '1'); R(5, '2026-11-13'); R(7, '2026-11-06');
+let r = JSON.parse(get(x.repeat_state())); console.log(r.dates, r.excepted, r.problems);
+console.log(JSON.parse(r.json).map((e) => e.id + ' ' + e.start + ' → ' + e.end + ' ' + e.series).join('\n'));
+x.clear(); const stored = { ...ev, status: 'scheduled', series: 'milonga-pa-lokka' }; fill(stored, 'milonga-pa-lokka-2026-10-16'); x.mark_before();
+s = fill({ ...stored, dj: 'Bo', price_nok: '180', status: 'cancelled' }, 'milonga-pa-lokka-2026-10-16'); console.log(text(s.card), s.changed, s.problems);
+fs.writeFileSync(new URL('./sample-submission.json', import.meta.url), r.json);

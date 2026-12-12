@@ -103,12 +103,12 @@ footer{color:var(--muted);font-size:.8rem;padding:0 16px 30px;max-width:1180px;m
   <div id="djbox" class="hidden"><label for="dj">DJ <small>skriv TBA hvis det ikke er bestemt ennå</small></label><input type="text" id="dj"></div>
   <div class="row">
    <div><label for="org">Arrangør</label><input type="text" id="org"></div>
-   <div><label for="price">Pris (kr) <small>tom hvis ikke klar</small></label><input type="number" id="price" min="0" step="1" inputmode="numeric"></div>
+   <div><label for="price">Pris (kr) <small>tom hvis ikke klar</small></label><input type="text" id="price" inputmode="numeric" autocomplete="off"></div>
   </div>
   <div data-lang="nb"><label for="desc-nb">Beskrivelse</label><textarea id="desc-nb"></textarea></div>
   <div data-lang="en" class="hidden"><label for="desc-en">Description <small>in English</small></label><textarea id="desc-en"></textarea></div>
   <div data-lang="es" class="hidden"><label for="desc-es">Descripción <small>en castellano</small></label><textarea id="desc-es"></textarea></div>
-  <label for="link">Lenke <small>arrangementets egen side, hvis det har en</small></label><input type="url" id="link" placeholder="https://">
+  <label for="link">Lenke <small>arrangementets egen side, hvis det har en</small></label><input type="text" id="link" inputmode="url" placeholder="https://" autocomplete="off">
  </section>
 
  <details class="box" id="more">
@@ -168,9 +168,8 @@ footer{color:var(--muted);font-size:.8rem;padding:0 16px 30px;max-width:1180px;m
 const REPO = 'https://github.com/Tangokalender/tangokalender.github.io';
 const FEED = 'https://tango.oslo.no/events.json';
 const MAX_URL = 6000;   // as correction_url: longer links are refused by GitHub or the browser
-// field numbers of wasm/form.jl
-const F = { title: 1, types: 2, status: 3, date: 4, start: 5, end: 6, enddate: 7, venue: 8, address: 9, city: 10, org: 11, dj: 12, teachers: 13, music: 14,
-  price: 15, pwyc: 16, student: 17, class: 18, desc: 19, lang: 20, otitle: 21, odesc: 22, estitle: 23, esdesc: 24, link: 25, flyer: 26, id: 27, series: 28 };
+// the form's fields in the order of TangoKalender's form_fields() (put here by wasm/page.jl); the module takes their numbers
+const KEYS = __FIELD_KEYS__;
 const R = { unit: 1, n: 2, nth: 3, weekday: 4, until: 5, count: 6, except: 7, taken: 8 };
 const TYPES = [['class', 'Kurs'], ['workshop', 'Workshop'], ['milonga', 'Milonga'], ['practica', 'Practica'], ['festival', 'Festival'], ['marathon', 'Maraton'], ['outdoor', 'Utetango'], ['other', 'Annet']];
 const MUSIC = [['traditional', 'Tradisjonell'], ['alternative', 'Alternativ / neo'], ['live_orchestra', 'Levende orkester']];
@@ -188,7 +187,8 @@ let x, before = null, feed = null, last = null, lastRep = null;
 function fatal(msg) { const f = $('fatal'); f.textContent = msg; f.classList.remove('hidden'); }
 const put = (s) => { const b = enc.encode(s ?? ''); x.in_resize(b.length); for (let i = 0; i < b.length; i++) x.in_set(i + 1, b[i]); };
 const get = (n) => { const o = new Uint8Array(n); for (let i = 0; i < n; i++) o[i] = x.out_byte(i + 1); return dec.decode(o); };
-const setField = (f, s) => { put(s); x.set_field(f); };
+// An empty control is not sent: the form starts empty (begin_form), and «» is not a date or a time.
+const setField = (key, s) => { const i = KEYS.indexOf(key); if (i < 0) throw new Error('no form field ' + key); if (s !== '' && s != null) { put(String(s)); x.set_field(i + 1); } };
 const setRepeat = (f, s) => { put(s); x.set_repeat(f); };
 const checked = (box) => [...box.querySelectorAll('input:checked')].map((i) => i.value).join(',');
 const osloToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo' }).format(new Date());
@@ -198,19 +198,25 @@ function pills(box, items, name) {
 }
 function langs() { return { nb: $('l-nb').checked, en: $('l-en').checked, es: $('l-es').checked }; }
 
-// The form's texts into the module, one field at a time; the language boxes decide which texts count.
+// The whole form into the module after every change, in the order the fields build on each other (language before
+// the texts, date before the times). The language boxes decide which texts count.
 function push() {
   const l = langs(), main = l.nb || !l.en ? 'nb' : 'en', other = main === 'nb' ? 'en' : 'nb';
-  const v = (id) => $(id).value;
-  setField(F.lang, main); setField(F.title, v('title-' + main)); setField(F.desc, v('desc-' + main));
-  setField(F.otitle, l[other] ? v('title-' + other) : ''); setField(F.odesc, l[other] ? v('desc-' + other) : '');
-  setField(F.estitle, l.es ? v('title-es') : ''); setField(F.esdesc, l.es ? v('desc-es') : '');
-  setField(F.types, checked($('types'))); setField(F.music, checked($('music')));
-  for (const k of ['date', 'start', 'end', 'enddate', 'venue', 'address', 'org', 'dj', 'teachers', 'price', 'student', 'class', 'link', 'flyer']) setField(F[k], v(k));
-  setField(F.city, before && before.venue ? (before.venue.city || '') : '');   // no field: the robot fills in the site's city
-  setField(F.pwyc, $('pwyc').checked ? 'ja' : '');
-  setField(F.status, before ? ($('cancelled').checked ? 'cancelled' : (before.status || 'scheduled')) : '');
-  setField(F.id, before ? before.id : ''); setField(F.series, before ? (before.series || '') : '');
+  const v = (id) => $(id).value.trim();
+  x.begin_form();
+  setField('lang', main); setField('title', v('title-' + main)); setField('description', v('desc-' + main));
+  if (l[other]) { setField('other_title', v('title-' + other)); setField('other_description', v('desc-' + other)); }
+  if (l.es) { setField('es_title', v('title-es')); setField('es_description', v('desc-es')); }
+  setField('types', checked($('types'))); setField('music_style', checked($('music')));
+  setField('date', v('date')); setField('start_time', v('start'));
+  setField('end', [v('enddate'), v('end')].filter(Boolean).join(' '));   // «TT:MM», «ÅÅÅÅ-MM-DD» or both
+  setField('venue.name', v('venue')); setField('venue.address', v('address'));
+  if (before && before.venue) setField('venue.city', before.venue.city);   // no control: the robot fills in the site's city
+  setField('organizer', v('org')); setField('dj', v('dj')); setField('teachers', v('teachers'));
+  setField('price_nok', v('price')); setField('pay_what_you_can', $('pwyc').checked ? 'ja' : '');
+  setField('student_price_nok', v('student')); setField('class_price_nok', v('class'));
+  setField('link', v('link')); setField('flyer_url', v('flyer'));
+  if (before) { setField('status', $('cancelled').checked ? 'cancelled' : 'scheduled'); setField('series', before.series); put(before.id); x.set_id(); }
 }
 function pushRepeat() {
   const d = $('date').value, on = $('r-on').value;

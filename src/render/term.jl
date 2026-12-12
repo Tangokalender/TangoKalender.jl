@@ -95,10 +95,11 @@ end
 function _host(u)
  s=String(u); l=lowercase(s); ncodeunits(l)==ncodeunits(s) || return s
  i=startswith(l,"https://") ? 9 : startswith(l,"http://") ? 8 : 0; i==0 && return s
- stop(k)=(j=k; while j<=ncodeunits(s) && !(codeunit(s,j) in (UInt8('/'),UInt8('?'),UInt8('#'))); j+=1; end; j)
- if startswith(SubString(l,i),"www."); j=stop(i+4); j>i+4 && return String(SubString(s,i+4,prevind(s,j))); end
- j=stop(i); j>i ? String(SubString(s,i,prevind(s,j))) : s
+ if startswith(SubString(l,i),"www."); j=_host_end(s,i+4); j>i+4 && return String(SubString(s,i+4,prevind(s,j))); end
+ j=_host_end(s,i); j>i ? String(SubString(s,i,prevind(s,j))) : s
 end
+"The byte after the host that starts at byte `i` (the next «/», «?» or «#», or the end)."
+_host_end(s::String,i::Int)=(j=i; while j<=ncodeunits(s) && !(codeunit(s,j) in (UInt8('/'),UInt8('?'),UInt8('#'))); j+=1; end; j)
 function _footer(e::Event)
  parts=[e.id]
  isnothing(e.series) || push!(parts,"$(_t("term.series")) $(e.series)")

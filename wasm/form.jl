@@ -1,8 +1,9 @@
-# Experimental: the form model behind wasm/demo/index.html. The module keeps the form's texts; the page sets one
-# field at a time (bytes in), and reads back the problems, the card, the card against the stored event, the dates
-# of a repeat rule and the JSON (bytes out). `check`, `card_lines`, `recurrence_dates`, `repeat_event`, `_t` and
-# `event_text` are the package's own; reading the form's texts is written here by hand, because `set_field` needs
-# regular expressions (wasm/README.md).
+# Experimental: the form model behind wasm/demo/index.html. The module keeps the form's event; the page starts
+# over (`begin_form`) and sets the fields one at a time (bytes in) after every change, then reads back the problems,
+# the card, the card against the stored event, the dates of a repeat rule and the JSON (bytes out). Everything about
+# events is the package's own code: `set_field` (the editors' form: dates, «2030», capitals, «TDJ Ana»), `check`,
+# `card_lines`, `recurrence_dates`, `repeat_event`, `_t`, `event_text`. What is written here is the plumbing and the
+# rules of this page (what must be filled in, DJ for a new milonga).
 using TangoKalender, Dates
 import JSON
 const TK=TangoKalender
@@ -14,99 +15,58 @@ in_set(i::Int32, b::Int32)::Int32=(IN[i]=b%UInt8; Int32(0))
 out_byte(i::Int32)::Int32=Int32(OUT[i])
 _out(s::String)=(resize!(OUT,ncodeunits(s)); copyto!(OUT,codeunits(s)); Int32(length(OUT)))
 
-# The form's fields, by number (the page's FIELDS list has the same order).
-const NFIELDS=30
-const F_TITLE=1; const F_TYPES=2; const F_STATUS=3; const F_DATE=4; const F_START=5; const F_END=6; const F_ENDDATE=7
-const F_VENUE=8; const F_ADDRESS=9; const F_CITY=10; const F_ORG=11; const F_DJ=12; const F_TEACHERS=13; const F_MUSIC=14
-const F_PRICE=15; const F_PWYC=16; const F_STUDENT=17; const F_CLASS=18; const F_DESC=19; const F_LANG=20
-const F_OTITLE=21; const F_ODESC=22; const F_ESTITLE=23; const F_ESDESC=24; const F_LINK=25; const F_FLYER=26
-const F_ID=27; const F_SERIES=28
-# repeat options
-const R_UNIT=1; const R_N=2; const R_NTH=3; const R_WEEKDAY=4; const R_UNTIL=5; const R_COUNT=6; const R_EXCEPT=7; const R_TAKEN=8
-const FORM=fill("",NFIELDS)
-const REP=fill("",8)
+"The form's fields: the page sets field `i` of this list (build.jl gives it the keys in the same order)."
+const FIELDS=TK.form_fields()
+const EV=Ref(TK.Event())
+const ERR=fill("",length(FIELDS))          # what `set_field` refused, per field
 const BEFORE=Ref{Union{Nothing,TK.Event}}(nothing)
 const TODAY=Ref(Date(2026,1,1))
+# repeat options
+const R_UNIT=1; const R_N=2; const R_NTH=3; const R_WEEKDAY=4; const R_UNTIL=5; const R_COUNT=6; const R_EXCEPT=7; const R_TAKEN=8
+const REP=fill("",8)
 
 _req()=String(strip(String(copy(IN))))
-"Set form field `f` to the request text."
-set_field(f::Int32)::Int32=(1<=f<=NFIELDS && (FORM[f]=_req()); Int32(0))
+"Start filling in the form from nothing."
+begin_form()::Int32=(EV[]=TK.Event(); fill!(ERR,""); Int32(0))
+"Set field `i` of `FIELDS` from the request text, through the editors' `set_field`; 1 when the text was refused."
+function set_field(i::Int32)::Int32
+ 1<=i<=length(FIELDS) || return Int32(0)
+ try
+  EV[]=TK.set_field(EV[],FIELDS[i],_req()); ERR[i]=""; Int32(0)
+ catch err
+  err isa ArgumentError || rethrow()
+  m=err.msg; ERR[i]=m isa String ? m : "«$(FIELDS[i].label)»: verdien kunne ikke leses."; Int32(1)
+ end
+end
+"The id of the stored event being corrected (a new event gets its id from its title and date)."
+set_id()::Int32=(EV[]=TK._put(EV[],Val(:id),_req()); Int32(0))
 "Set repeat option `f` to the request text."
 set_repeat(f::Int32)::Int32=(1<=f<=8 && (REP[f]=_req()); Int32(0))
-"Empty the form (a new event)."
-clear()::Int32=(fill!(FORM,""); fill!(REP,""); BEFORE[]=nothing; Int32(0))
+"Forget the stored event and the repeat options (a new event)."
+clear()::Int32=(begin_form(); fill!(REP,""); BEFORE[]=nothing; Int32(0))
 "The page's date in Oslo, from the request (YYYY-MM-DD)."
 set_today()::Int32=(d=TK._ymd(_req()); isnothing(d) || (TODAY[]=d); Int32(0))
 "The interface language: 0 nb, 1 en, 2 es."
 set_lang(l::Int32)::Int32=(TK.WASM_LANG[]=l==1 ? "en" : l==2 ? "es" : "nb"; l)
 
-_opt(s::String)=isempty(s) ? nothing : s
 _list(s::String)=String[String(strip(x)) for x in split(s,',') if !isempty(strip(x))]
-_optlist(s::String)=(v=_list(s); isempty(v) ? nothing : v)
-_int(s::String,what::String,p::Vector{String})=isempty(s) ? nothing : (v=tryparse(Int,s); isnothing(v) && push!(p,"$what: «$s» er ikke et helt tall"); v)
-"""
-`(h, m)` of a 24-hour time as people type it, like `_time` (issue.jl): «20:30», «20.30», «2030», «930», «20», with
-or without «kl.» in front; nothing for anything else (also «8 pm»).
-"""
-function _hm(s0::String)
- s=lowercase(s0); startswith(s,"kl") && (s=String(lstrip(SubString(s,3),['.',' '])))
- ds=UInt8[]; sep=0
- for (i,c) in enumerate(codeunits(s))
-  if 0x30<=c<=0x39; push!(ds,c-0x30)
-  elseif (c==UInt8(':') || c==UInt8('.')) && sep==0 && 1<=length(ds)<=2; sep=length(ds)
-  else return nothing end
- end
- n=length(ds); h=0; m=0
- if sep>0; n-sep==2 || return nothing; for d in ds[1:sep]; h=10h+d; end; m=10*ds[n-1]+ds[n]
- elseif n in (1,2); for d in ds; h=10h+d; end
- elseif n in (3,4); for d in ds[1:n-2]; h=10h+d; end; m=10*ds[n-1]+ds[n]
- else return nothing end
- h<=23 && m<=59 ? (Int(h),Int(m)) : nothing
-end
-const _TIME_HELP="er ikke et klokkeslett (24-timers klokke, f.eks. 20:30)"
-"The slug of a title, as `_slug` (issue.jl) for the letters Norwegian, English and Spanish titles have."
-function _slug(s::String)
- io=IOBuffer(); dash=false
- for c in lowercase(s)
-  r=c in ('æ','ä') ? "ae" : c in ('ø','ö','ó','ò','ô') ? "o" : c in ('å','á','à','â') ? "a" : c in ('é','è','ê','ë') ? "e" : c in ('í','ì','ï') ? "i" :
-    c in ('ú','ù','ü') ? "u" : c=='ñ' ? "n" : ('a'<=c<='z' || '0'<=c<='9') ? string(c) : ""
-  if isempty(r); dash=true; else (dash && position(io)>0) && print(io,'-'); dash=false; print(io,r); end
- end
- t=String(take!(io)); t=String(rstrip(first(t,50),'-')); isempty(t) ? "arrangement" : t
-end
-_tr(title::String,desc::String)=isempty(title) && isempty(desc) ? nothing : TK.Translation(title=_opt(title),description=_opt(desc))
-
-"The event the form describes, and what could not be read (Norwegian, naming the field)."
+"The event the form describes (with its id), and what is wrong with the input (Norwegian, naming the field)."
 function build()
- p=String[]; f=FORM
- d=TK._ymd(f[F_DATE]); isnothing(d) && push!(p,isempty(f[F_DATE]) ? "Dato: mangler" : "Dato: «$(f[F_DATE])» er ikke en dato")
- start=""; end_=nothing
- if !isnothing(d)
-  st=_hm(f[F_START]); en=_hm(f[F_END]); last=isempty(f[F_ENDDATE]) ? nothing : TK._ymd(f[F_ENDDATE])
-  isempty(f[F_START]) || !isnothing(st) || push!(p,"Starttid: «$(f[F_START])» $_TIME_HELP")
-  isempty(f[F_END]) || !isnothing(en) || push!(p,"Sluttid: «$(f[F_END])» $_TIME_HELP")
-  isempty(f[F_ENDDATE]) || !isnothing(last) || push!(p,"Sluttdato: «$(f[F_ENDDATE])» er ikke en dato")
-  !isnothing(last) && last<d && (push!(p,"Sluttdato: er før Dato"); last=nothing)
-  start=isnothing(st) ? TK._ymd_str(d) : TK._stamp_at(d,st[1],st[2])
-  isempty(f[F_START]) && isnothing(last) && push!(p,"Starttid: mangler (bare arrangementer over flere dager kan være uten)")
-  if !isnothing(en) && isnothing(st); push!(p,"Sluttid: kan ikke stå uten Starttid")
-  elseif !isnothing(en)   # at or before the start time: the night after
-   ed=something(last,d); (isnothing(last) && en<=st) && (ed=d+Day(1)); end_=TK._stamp_at(ed,en[1],en[2])
-  elseif !isnothing(last); end_=TK._ymd_str(last) end
+ e=EV[]; p=String[]; baddate=false; badstart=false
+ for (i,m) in enumerate(ERR)   # a date that can't be read also stops the times; say it once
+  isempty(m) && continue; k=FIELDS[i].key
+  (k=="start_time" && baddate) || (k=="end" && (baddate || badstart)) || push!(p,m)
+  k=="date" && (baddate=true); k=="start_time" && (badstart=true)
  end
- lang=f[F_LANG]=="en" ? "en" : "nb"; other=_tr(f[F_OTITLE],f[F_ODESC]); es=_tr(f[F_ESTITLE],f[F_ESDESC])
- trs=isnothing(other) && isnothing(es) ? nothing : TK.Translations(nb=lang=="en" ? other : nothing,en=lang=="en" ? nothing : other,es=es)
- venue=isempty(f[F_VENUE]) && isempty(f[F_ADDRESS]) ? nothing : TK.Venue(name=_opt(f[F_VENUE]),address=_opt(f[F_ADDRESS]),city=_opt(f[F_CITY]))
- isempty(f[F_VENUE]) && push!(p,"Sted: mangler"); isempty(f[F_ORG]) && push!(p,"Arrangør: mangler")
+ d=TK._ymd(e.start)
+ isnothing(d) && !baddate && push!(p,"«Dato» mangler.")
+ !isnothing(d) && isnothing(BEFORE[]) && d<TODAY[] && push!(p,"«Dato» ($(TK._ymd_str(d))) har allerede vært.")   # as the robot answers
+ !isnothing(d) && isnothing(TK._hm_of(e.start)) && isnothing(e.end_) && !badstart &&
+  push!(p,"«Starttid» mangler (bare arrangementer over flere dager kan være uten).")
+ (isnothing(e.venue) || isnothing(e.venue.name)) && push!(p,"«Sted» mangler."); isnothing(e.organizer) && push!(p,"«Arrangør» mangler.")
  # a new milonga names its DJ; «TBA» is fine when it isn't settled and is stored as written (decided 2026-12-12: enforced in this form only for now, perhaps in the intake later; stored events are not held to it)
- isnothing(BEFORE[]) && "milonga" in _list(f[F_TYPES]) && isempty(f[F_DJ]) && push!(p,"DJ: mangler – skriv «TBA» hvis det ikke er bestemt ennå")
- series=_opt(f[F_SERIES])
- id=!isempty(f[F_ID]) ? f[F_ID] : isnothing(d) ? "" : "$(something(series,_slug(f[F_TITLE])))-$(TK._ymd_str(d))"
- e=TK.Event(id=id,title=f[F_TITLE],types=_list(f[F_TYPES]),status=_opt(f[F_STATUS]),series=series,start=start,end_=end_,venue=venue,
-  organizer=_opt(f[F_ORG]),dj=_opt(f[F_DJ]),teachers=_optlist(f[F_TEACHERS]),music_style=_optlist(f[F_MUSIC]),
-  price_nok=_int(f[F_PRICE],"Pris",p),student_price_nok=_int(f[F_STUDENT],"Studentpris",p),class_price_nok=_int(f[F_CLASS],"Kurspris",p),
-  pay_what_you_can=f[F_PWYC]=="ja" ? true : nothing,description=_opt(f[F_DESC]),lang=lang=="en" || !isnothing(trs) ? lang : nothing,
-  translations=trs,link=_opt(f[F_LINK]),flyer_url=_opt(f[F_FLYER]))
+ isnothing(BEFORE[]) && "milonga" in e.types && isnothing(e.dj) && push!(p,"«DJ» mangler – skriv «TBA» hvis det ikke er bestemt ennå.")
+ isempty(e.id) && !isnothing(d) && (e=TK._put(e,Val(:id),TK.form_id(e)))
  (e,p)
 end
 "Keep the form as it is now as the stored event (after the page has filled in an existing event)."
@@ -172,7 +132,7 @@ function repeat_state()::Int32
   isnothing(until) && count==0 && (until=TODAY[]+Month(6))
   ex=Tuple{Date,Date}[(d,d) for d in _days(REP[R_EXCEPT],p)]; taken=_days(REP[R_TAKEN],String[])
   dates,excepted=TK.recurrence_dates(rule,a;from=a+Day(1),until=something(until,Date(9999,12,31)),count=count==0 ? typemax(Int) : min(count,200),except=ex)
-  series=something(t.series,_slug(t.title)); t=TK._put(t,Val(:series),series); texts[1]=_json(t)
+  series=something(t.series,TK._undated(t.id)); t=TK._put(t,Val(:series),series); texts[1]=_json(t)
   for d in dates
    if d in taken; push!(exists,TK._ymd_str(d)); continue; end
    e=TK.repeat_event(t,d;series,today=TODAY[])
@@ -187,5 +147,5 @@ function repeat_state()::Int32
  _out(String(take!(io)))
 end
 
-const ENTRIES=[(in_resize,(Int32,)),(in_set,(Int32,Int32)),(out_byte,(Int32,)),(set_field,(Int32,)),(set_repeat,(Int32,)),(clear,()),
+const ENTRIES=[(in_resize,(Int32,)),(in_set,(Int32,Int32)),(out_byte,(Int32,)),(begin_form,()),(set_field,(Int32,)),(set_id,()),(set_repeat,(Int32,)),(clear,()),
  (set_today,()),(set_lang,(Int32,)),(mark_before,()),(state,()),(repeat_state,())]

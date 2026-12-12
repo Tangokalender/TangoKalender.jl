@@ -167,3 +167,37 @@ function _youtube_at(s::String, i::Int)
  end
  _at(s,q,'v') && _at(s,q+1,'=') && _yt_at(s,q+2) ? s[q+2:q+12] : nothing
 end
+# Accents and case, without utf8proc's normalisation (a C call that a Wasm module doesn't have). The tables are made
+# with it once, when the package is compiled, for the Latin letters with marks (U+0080–U+024F, U+1E00–U+1EFF), so
+# `_unaccent` gives what `Unicode.normalize(s; stripmark=true[, casefold=true])` gives for text in those letters.
+function _fold_table(casefold::Bool)
+ d=Dict{Char,String}()
+ for r in (0x0080:0x024f,0x1e00:0x1eff), u in r
+  c=Char(u); t=Base.Unicode.normalize(string(c);stripmark=true,casefold)
+  t==string(c) || (d[c]=t)
+ end
+ d
+end
+const _STRIPMARK=_fold_table(false)
+const _CASEFOLD=_fold_table(true)
+"""
+    _unaccent(s; casefold=false) -> String
+
+`s` without diacritical marks («é» → «e», «å» → «a»; «ø» and «æ» have none), and with `casefold` also in lower case
+(«ß» → «ss»).
+"""
+function _unaccent(s::AbstractString; casefold::Bool=false)
+ io=IOBuffer(); table=casefold ? _CASEFOLD : _STRIPMARK
+ for c in s
+  if c<'\u80'; print(io,casefold ? lowercase(c) : c)
+  elseif '̀'<=c<='ͯ'   # a combining mark
+  else t=get(table,c,nothing); isnothing(t) ? print(io,casefold ? lowercase(c) : c) : print(io,t) end
+ end
+ String(take!(io))
+end
+"`w` in lower case with a capital first letter."
+function _capitalized(w::AbstractString)
+ io=IOBuffer(); first_=true
+ for c in lowercase(w); print(io,first_ ? uppercase(c) : c); first_=false; end
+ String(take!(io))
+end

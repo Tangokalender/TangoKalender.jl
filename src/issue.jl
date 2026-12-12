@@ -22,7 +22,7 @@ _checked(v)=[strip(m[1]) for m in eachmatch(r"^\s*- \[[xX]\]\s*(.+?)\s*$"m,v)]
 _ticked(v)=!isempty(_checked(v)) || lowercase(strip(v)) in ("ja","x","yes","y","1","true","sant")
 function _slug(s)
  s=lowercase(replace(s,"æ"=>"ae","Æ"=>"ae","ø"=>"o","Ø"=>"o","å"=>"a","Å"=>"a"))
- s=strip(_squeeze(c->'a'<=c<='z' || _isdig(c),Base.Unicode.normalize(s;stripmark=true),'-'),'-')
+ s=strip(_squeeze(c->'a'<=c<='z' || _isdig(c),_unaccent(s),'-'),'-')
  s=String(rstrip(first(s,50),'-')); isempty(s) ? "arrangement" : s
 end
 "A date as `ÅÅÅÅ-MM-DD`, or `DD.MM.ÅÅÅÅ` (Norwegian Excel) / `DD/MM/YYYY` (UK, Argentina); `nothing` if invalid."
@@ -83,7 +83,7 @@ function _caps_problem(label::AbstractString, text::AbstractString; kind::Symbol
  words=_words(t)
  odd=kind===:title ? [String(w) for w in words if !_word_ok(w)] : String[]
  (shouting || !isempty(odd)) || return nothing
- fix(w)=(cs=collect(lowercase(w)); string(uppercase(cs[1]),cs[2:end]...))
+ fix(w)=_capitalized(w)
  allcaps=!any(islowercase,letters)   # nothing in lower case: no guessing, every word capitalised (small words lower case)
  n=Ref(0)                                                          # the word's position: the first one is capitalised
  function respell(w)
@@ -148,7 +148,7 @@ so such entries are stored without one (Oslo #121) instead of refused.
 """
 function _price_unknown(s::AbstractString)
  isempty(strip(s)) && return false
- t=strip(_squeeze(c->isletter(c) || isnumeric(c),Base.Unicode.normalize(String(s);stripmark=true,casefold=true),' '))
+ t=strip(_squeeze(c->isletter(c) || isnumeric(c),_unaccent(s;casefold=true),' '))
  isempty(t) || t in _NO_PRICE || replace(t," "=>"") in _NO_PRICE   # «T.B.A.» → «t b a» → «tba»
 end
 """
@@ -176,8 +176,8 @@ end
 function _word_case(s::AbstractString)
  n=Ref(0)
  _map_words(s) do w
-  n[]+=1; cs=collect(lowercase(w))
-  n[]>1 && String(cs) in _SMALL_WORDS ? String(cs) : string(uppercase(cs[1]),cs[2:end]...)
+  n[]+=1; l=lowercase(w)
+  n[]>1 && l in _SMALL_WORDS ? l : _capitalized(w)
  end
 end
 "Sentence case: lower case, with a capital at the start and after «.», «!», «?» or a line break."
@@ -227,7 +227,7 @@ The «Pris (kr)» field: «150» or «150 kr» → `(150, false)`; «Betal det d
 """
 function _parse_price(s)
  n=_parse_int(s); isnothing(n) || return n<0 ? nothing : (n,false)
- t=Base.Unicode.normalize(String(s);stripmark=true,casefold=true)
+ t=_unaccent(String(s);casefold=true)
  nums=_digit_runs(t); length(nums)>1 && return nothing
  cs=collect(t); n=length(cs); io=IOBuffer(); i=1   # numbers, the words above and everything that isn't a letter become spaces
  while i<=n

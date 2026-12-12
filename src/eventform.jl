@@ -1,6 +1,7 @@
 # The event form of the interactive editors (TangoTUI on Tachikoma; later perhaps a trimmed tangoedit): which fields an
 # editor sees and in what order, their allowed values, and how a field's text maps to and from an `Event`. No terminal
-# code here. Values are written through `set_path` (the same conversion as `edit KEY=VALUE`) and checked with `check`.
+# code here. Values are set with typed setters (no JSON reading and no `Regex`: this code also compiles to Wasm) and
+# checked with `check`.
 """
     FormField
 
@@ -114,65 +115,101 @@ end
 text that can't be read (a date, time, number or video link). Problems that `check` finds are not thrown: the
 editor shows them at the field (`field_problems`), and saving refuses them.
 """
-function set_field(e::Event, f::FormField, s::AbstractString)
- s=String(strip(s)); k=f.key; bad(m)=throw(ArgumentError("«$(f.label)»: $m"))
- k=="dj" && (s=first(_strip_dj_prefix(s)))   # the field is already called DJ: «TDJ Ana» → «Ana»
- kind=k in ("title","other_title","es_title","organizer","venue.name","venue.address") ? :title :
-  k in ("description","other_description","es_description") ? :text : k in ("dj","teachers") ? :name : :none
- if kind!==:none && !isempty(s)   # the capitals check: all capitals are normalised, creative mixed case refused
-  s=first(_caps_normalize(f.label,s;kind))
-  m=_caps_problem(f.label,s;kind); isnothing(m) || throw(ArgumentError(m))
- end
- f.kind in (:choice,:multi) && return set_field(e,f,String[v for (v,l) in f.choices if any(x->lowercase(strip(x)) in (lowercase(v),lowercase(l)),split(s,','))])
+function set_field(e::Event, f::FormField, text::AbstractString)
+ # Written for `juliac --trim` and Wasm: no variable is both reassigned and used in a closure, and fields are set
+ # with typed setters (`_put`, `_put_text`), not through `set_path`, whose JSON reading doesn't compile to Wasm.
+ k=f.key; label=f.label; raw=String(strip(text))
+ s=_form_caps(label,k=="dj" ? first(_strip_dj_prefix(raw)) : raw,k)   # «TDJ Ana» → «Ana»; then the capitals rule
+ f.kind in (:choice,:multi) && return set_field(e,f,_choices(f,s))
  if k=="date"
-  d=_date(s); isnothing(d) && bad("«$s» er ikke en dato (ÅÅÅÅ-MM-DD).")
+  d=_date(s); isnothing(d) && _bad(label,"«$s» er ikke en dato (ÅÅÅÅ-MM-DD).")
   return _move_event(e,d)
  elseif k=="start_time"
-  d=_ymd(e.start); isnothing(d) && bad("sett «Dato» først.")
+  d=_ymd(e.start); isnothing(d) && _bad(label,"sett «Dato» først.")
   endtext=_end_text(e)
   if isempty(s)
-   e=_put(e,Val(:start),_ymd_str(d))
-   return isnothing(_hm_of(e.end_)) ? e : _put(e,Val(:end_),_ymd(something(e.end_,""))==d ? nothing : first(something(e.end_,""),10))
+   e1=_put(e,Val(:start),_ymd_str(d))
+   return isnothing(_hm_of(e1.end_)) ? e1 : _put(e1,Val(:end_),_ymd(something(e1.end_,""))==d ? nothing : first(something(e1.end_,""),10))
   end
-  t=_form_hm(s); isnothing(t) && bad("«$s» er ikke et klokkeslett (TT:MM).")
-  e=_put(e,Val(:start),_stamp_at(d,t[1],t[2]))
-  return isnothing(_form_hm(endtext;allow24=true)) ? e : set_field(e,_field("end"),endtext)   # «ends 23:00» stays so
+  t=_form_hm(s); isnothing(t) && _bad(label,"«$s» er ikke et klokkeslett (TT:MM).")
+  e1=_put(e,Val(:start),_stamp_at(d,t[1],t[2]))
+  return isnothing(_form_hm(endtext;allow24=true)) ? e1 : _set_end(e1,"Slutt",endtext)   # «ends 23:00» stays so
  elseif k=="end"
-  isempty(s) && return _put(e,Val(:end_),nothing)
-  d0=_ymd(e.start); t0=_hm_of(e.start)
-  t=_form_hm(s;allow24=true)
-  if !isnothing(t)
-   (isnothing(d0) || isnothing(t0)) && bad("et klokkeslett alene krever «Dato» og «Starttid»; skriv ellers ÅÅÅÅ-MM-DD TT:MM.")
-   d=t==(24,0) || t<=t0 ? d0+Day(1) : d0
-   return _put(e,Val(:end_),t==(24,0) ? _stamp_at(d,0,0) : _stamp_at(d,t[1],t[2]))
-  end
-  parts=String[String(x) for x in split(s)]; d=length(parts) in 1:2 ? _date(parts[1]) : nothing   # a date, perhaps with a time
-  isnothing(d) && bad("«$s»: skriv TT:MM, ÅÅÅÅ-MM-DD eller ÅÅÅÅ-MM-DD TT:MM.")
-  length(parts)==1 && return _put(e,Val(:end_),_ymd_str(d))
-  t=_form_hm(parts[2]); isnothing(t) && bad("«$(parts[2])» er ikke et klokkeslett (TT:MM).")
-  return _put(e,Val(:end_),_stamp_at(d,t[1],t[2]))
+  return _set_end(e,label,s)
  elseif k=="video"
-  isempty(s) && return set_path(e,["video"],"null")
-  v=_video_id(s); isnothing(v) && bad("må være en lenke til YouTube eller Vimeo.")
+  isempty(s) && return _put(e,Val(:video),nothing)
+  v=_video_id(s); isnothing(v) && _bad(label,"må være en lenke til YouTube eller Vimeo.")
   return _put(e,Val(:video),Video(platform=v[1],id=v[2]))
  elseif k in ("other_title","other_description","es_title","es_description")
-  l=startswith(k,"es_") ? "es" : _other_lang(e); part=endswith(k,"title") ? "title" : "description"
-  e=set_path(e,["translations",l,part],isempty(s) ? "null" : JSON.json(s))
-  return _prune_translations(e)
+  return _put_translation(e,startswith(k,"es_") ? "es" : _other_lang(e),endswith(k,"title"),isempty(s) ? nothing : s)
  elseif f.kind==:price
   isempty(s) && return _put(e,Val(:price_nok),nothing)
-  v=_parse_price(s); isnothing(v) && bad("«$s» er ikke et helt tall. Er inngangen frivillig, velg «Betal det du kan»: Ja.")
-  e=_put(e,Val(:price_nok),v[1])          # a number changes the amount only; «betal det du kan, 100» also sets the flag
-  return v[2] ? _put(e,Val(:pay_what_you_can),true) : e
+  v=_parse_price(s); isnothing(v) && _bad(label,"«$s» er ikke et helt tall. Er inngangen frivillig, velg «Betal det du kan»: Ja.")
+  e1=_put(e,Val(:price_nok),v[1])          # a number changes the amount only; «betal det du kan, 100» also sets the flag
+  return v[2] ? _put(e1,Val(:pay_what_you_can),true) : e1
  elseif f.kind==:int
-  isempty(s) && return set_path(e,_path(k),"null")
-  n=tryparse(Int,_spaceless(_chop_suffix(s,("kr.","kr",",-")))); isnothing(n) && bad("«$s» er ikke et helt tall.")
-  return set_path(e,_path(k),string(n))
+  isempty(s) && return _put_int(e,k,nothing)
+  n=tryparse(Int,_spaceless(_chop_suffix(s,("kr.","kr",",-")))); isnothing(n) && _bad(label,"«$s» er ikke et helt tall.")
+  return _put_int(e,k,n)
  elseif f.kind==:list
-  return set_path(e,_path(k),JSON.json(String[String(strip(x)) for x in split(s,',') if !isempty(strip(x))]))
+  k=="teachers" || throw(ArgumentError("«$label»: no list field «$k»"))
+  return _put(e,Val(:teachers),String[String(strip(x)) for x in split(s,',') if !isempty(strip(x))])
  end
- k=="title" && return set_path(e,["title"],JSON.json(s))   # never null; `check` reports an empty title
- set_path(e,_path(k),isempty(s) ? "null" : JSON.json(s))
+ k=="title" && return _put(e,Val(:title),s)   # never null; `check` reports an empty title
+ f.kind==:url && return _put_text(e,k,isempty(s) ? nothing : first(_fix_link(label,s)))   # «x.no/side» gets https://, as in the forms
+ _put_text(e,k,isempty(s) ? nothing : s)
+end
+_bad(label::String,m::String)=throw(ArgumentError("«$label»: $m"))
+"`s` after the capitals rule of field `k`: all capitals are normalised, creative mixed case is refused (`ArgumentError`)."
+function _form_caps(label::String, s::String, k::String)
+ kind=k in ("title","other_title","es_title","organizer","venue.name","venue.address") ? :title :
+  k in ("description","other_description","es_description") ? :text : k in ("dj","teachers") ? :name : :none
+ (kind===:none || isempty(s)) && return s
+ t=first(_caps_normalize(label,s;kind))
+ m=_caps_problem(label,t;kind); isnothing(m) || throw(ArgumentError(m))
+ t
+end
+"The values of a pick list named in `s` (values or labels, any case, separated by commas)."
+function _choices(f::FormField, s::String)
+ named=String[lowercase(String(strip(x))) for x in split(s,',')]
+ String[v for (v,l) in f.choices if lowercase(v) in named || lowercase(l) in named]
+end
+"The end from «TT:MM» (at or before the start time: the night after), «ÅÅÅÅ-MM-DD» or «ÅÅÅÅ-MM-DD TT:MM»; \"\" removes it."
+function _set_end(e::Event, label::String, s::String)
+ isempty(s) && return _put(e,Val(:end_),nothing)
+ d0=_ymd(e.start); t0=_hm_of(e.start)
+ t=_form_hm(s;allow24=true)
+ if !isnothing(t)
+  (isnothing(d0) || isnothing(t0)) && _bad(label,"et klokkeslett alene krever «Dato» og «Starttid»; skriv ellers ÅÅÅÅ-MM-DD TT:MM.")
+  d=t==(24,0) || t<=t0 ? d0+Day(1) : d0
+  return _put(e,Val(:end_),t==(24,0) ? _stamp_at(d,0,0) : _stamp_at(d,t[1],t[2]))
+ end
+ parts=String[String(x) for x in split(s)]; d=length(parts) in 1:2 ? _date(parts[1]) : nothing   # a date, perhaps with a time
+ isnothing(d) && _bad(label,"«$s»: skriv TT:MM, ÅÅÅÅ-MM-DD eller ÅÅÅÅ-MM-DD TT:MM.")
+ length(parts)==1 && return _put(e,Val(:end_),_ymd_str(d))
+ t2=_form_hm(parts[2]); isnothing(t2) && _bad(label,"«$(parts[2])» er ikke et klokkeslett (TT:MM).")
+ _put(e,Val(:end_),_stamp_at(d,t2[1],t2[2]))
+end
+"`e` with the text field `k` of the form (a JSON path) set to `v`; a venue is created when it is missing."
+function _put_text(e::Event, k::String, v::Union{Nothing,String})
+ if startswith(k,"venue.")
+  o=something(e.venue,Venue())
+  return _put(e,Val(:venue),k=="venue.name" ? Venue(name=v,address=o.address,city=o.city) :
+   k=="venue.address" ? Venue(name=o.name,address=v,city=o.city) : k=="venue.city" ? Venue(name=o.name,address=o.address,city=v) :
+   throw(ArgumentError("no text field «$k»")))
+ end
+ k=="organizer" ? _put(e,Val(:organizer),v) : k=="dj" ? _put(e,Val(:dj),v) : k=="description" ? _put(e,Val(:description),v) :
+ k=="link" ? _put(e,Val(:link),v) : k=="flyer_url" ? _put(e,Val(:flyer_url),v) : k=="series" ? _put(e,Val(:series),v) :
+ k=="source" ? _put(e,Val(:source),v) : k=="source_url" ? _put(e,Val(:source_url),v) : throw(ArgumentError("no text field «$k»"))
+end
+_put_int(e::Event, k::String, v::Union{Nothing,Int})=k=="student_price_nok" ? _put(e,Val(:student_price_nok),v) :
+ k=="class_price_nok" ? _put(e,Val(:class_price_nok),v) : k=="price_nok" ? _put(e,Val(:price_nok),v) : throw(ArgumentError("no number field «$k»"))
+"`e` with the title (`title=true`) or description in language `l` of `translations` set to `v`; empty translations go."
+function _put_translation(e::Event, l::String, title::Bool, v::Union{Nothing,String})
+ ts=something(e.translations,Translations()); o=something(l=="nb" ? ts.nb : l=="en" ? ts.en : ts.es,Translation())
+ t=title ? Translation(title=v,description=o.description) : Translation(title=o.title,description=v)
+ _prune_translations(_put(e,Val(:translations),l=="nb" ? Translations(nb=t,en=ts.en,es=ts.es) : l=="en" ? Translations(nb=ts.nb,en=t,es=ts.es) :
+  Translations(nb=ts.nb,en=ts.en,es=t)))
 end
 function set_field(e::Event, f::FormField, vals::Vector{String})
  order=[v for (v,_) in f.choices]
@@ -190,12 +227,10 @@ _field(k)=only(filter(f->f.key==k,form_fields()))
 "An event without empty translations (the schema allows a missing language or text, not an empty one)."
 function _prune_translations(e::Event)
  t=e.translations; isnothing(t) && return e
- for l in ("nb","en","es")
-  x=getfield(t,Symbol(l))
-  !isnothing(x) && isnothing(x.title) && isnothing(x.description) && (e=set_path(e,["translations",l],"null"); t=e.translations)
- end
- all(l->isnothing(getfield(t,Symbol(l))),(:nb,:en,:es)) ? _put(e,Val(:translations),nothing) : e
+ nb=_pruned(t.nb); en=_pruned(t.en); es=_pruned(t.es)
+ _put(e,Val(:translations),isnothing(nb) && isnothing(en) && isnothing(es) ? nothing : Translations(nb=nb,en=en,es=es))
 end
+_pruned(t::Union{Nothing,Translation})=isnothing(t) || (isnothing(t.title) && isnothing(t.description)) ? nothing : t
 "`e` moved to day `d`: the start keeps its time, the end keeps its distance in days (offsets recomputed)."
 function _move_event(e::Event, d::Date)
  s=something(_ymd(e.start),d); en=e.end_

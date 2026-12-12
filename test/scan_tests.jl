@@ -48,12 +48,12 @@ differing(new,old,inputs)=first([(x,outcome(new,x),outcome(old,x)) for x in inpu
  same(TK._form_hm,R._form_hm,times,tabc); same(s->TK._form_hm(s;allow24=true),s->R._form_hm(s;allow24=true),times,tabc)
  prices=["150","150 kr","150kr","150,-","1 500","150 NOK","Betal det du kan","betal det du kan, forslag 100","Pay what you can (suggested 100 kr)","a la gorra",
   "donasjon ca 50","frivillig bidrag 100 200","gratis","100kr forslag","TBA","t.b.a.","kommer senere","?","ukjent","100 pwyc","pwyc_100","Á la gorra, sugerido 2000"]
- pabc="0123456789 ,.-_krnokKRabet?()é"
+ pabc="0123456789 ,.-_krnokKRabet?()éÉßñÅşČ\u0301"
  same(TK._parse_int,R._parse_int,prices,pabc); same(TK._parse_price,R._parse_price,prices,pabc); same(TK._price_unknown,R._price_unknown,prices,pabc)
  # capitals, the DJ prefix
  titles=[texts(e->e.title);texts(e->e.organizer);texts(e->e.dj);"NOCHE LOCA!";"ThIS iS WhAtImeAN";"TaNgo MiLonga";"DE LA MILONGA Y EL TANGO";"TangoAkutten med DJ ESA";"KTW 2027";
   "ÅPEN ØVING PÅ LØKKA";"Milonga";"MILONGA";"ana DE la rosa";"O'Connor-SMITH jr."]
- cabc="abcxyzABCXYZæøåÆØÅéÉ .,!?-'0123"
+ cabc="abcxyzABCXYZæøåÆØÅéÉßñşČǅ .,!?-'0123"
  for kind in (:title,:name)
   same(s->TK._caps_problem("Tittel",s;kind),s->R._caps_problem("Tittel",s;kind),titles,cabc)
   same(s->TK._caps_normalize("Tittel",s;kind),s->R._caps_normalize("Tittel",s;kind),titles,cabc)
@@ -83,6 +83,15 @@ differing(new,old,inputs)=first([(x,outcome(new,x),outcome(old,x)) for x in inpu
  same(TK.parse_every,R.parse_every,["week","weeks","2weeks","2-weeks","weekly","biweekly","month","3months","monthly","0weeks","-week","2--weeks","weekss","2 weeks"],"0123456789-wekmonths ")
  same(TK._ordinal,R._ordinal,["1","2nd","3rd","4th","5","6th","first","fifth","1th","1stt",""],"123456stndrh fi")
  same(TK.SearchTerm,R.search_term,["org:Tango","type:milonga","løkka","dj:","Org:x","\$schema:x","x:y:z",":x","start:2026-10"],"abcxyz:_\$ Å")
+ # every field of the form can be set, read back and emptied (typed setters: a new field needs one in eventform.jl)
+ sample=Dict(:date=>"2026-11-14",:time=>"2030",:end=>"01:00",:int=>"100 kr",:price=>"150,-",:url=>"https://example.org/x",:video=>"https://youtu.be/dQw4w9WgXcQ",:list=>"Ana, Bo")
+ e0=TK.set_field(TK.set_field(TK.new_event(;today=Date(2026,10,1)),TK._field("date"),"2026-11-14"),TK._field("start_time"),"20:00")
+ for f in TK.form_fields()
+  v=f.kind in (:choice,:multi) ? f.choices[end][2] : get(sample,f.kind,"Tekst her")
+  e1=TK.set_field(e0,f,v); @test e1 isa TK.Event && (f.kind in (:choice,:multi) ? f.choices[end][1] in TK.field_values(e1,f) : !isempty(TK.field_text(e1,f)))
+  f.key in ("date","title") || f.kind in (:choice,:multi) || @test isempty(TK.field_text(TK.set_field(e1,f,""),f))
+ end
+ @test TK.set_field(e0,TK._field("link"),"aftenposten.no/side").link=="https://aftenposten.no/side"   # as in the forms
  # on purpose stricter than `$` in the old patterns, which let a line break through at the end
  @test !isempty(TK.check(ev("id","milonga\n"))) && !isempty(TK.check(ev("first_seen","2026-10-01\n"))) && !isempty(TK.check(ev("start","2026-10-01\n")))
 end
