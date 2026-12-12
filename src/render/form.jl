@@ -101,7 +101,10 @@ const _FORM_CSS=""".tkf{display:grid;grid-template-columns:minmax(0,1fr);gap:14p
 .tkf label{display:block;font-size:.82rem;font-weight:600;margin:10px 0 3px}.tkf label small,.tkf .hint{font-weight:400;color:var(--muted);font-size:.8rem}
 .tkf input[type=text],.tkf input[type=date],.tkf input[type=number],.tkf input[type=search],.tkf select,.tkf textarea{width:100%;padding:8px 9px;border:1px solid #bfb3a8;border-radius:6px;font:inherit;background:#fff;color:inherit}
 .tkf textarea{min-height:76px;resize:vertical}.tkf input:focus,.tkf select:focus,.tkf textarea:focus{outline:2px solid var(--wine);outline-offset:1px}
-.tkf-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 12px}
+.tkf-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 12px;align-items:end}
+.tkf-when{grid-template-columns:repeat(2,minmax(0,1fr))}.tkf-when>:first-child{grid-column:1/-1}
+@media(min-width:900px){#skjema{margin-inline:calc((788px - min(1280px,100vw - 48px))/2)}}
+@media(min-width:1200px){.tkf-when{grid-template-columns:1.2fr 1fr 1fr}.tkf-when>:first-child{grid-column:auto}}
 .tkf-pills{display:flex;flex-wrap:wrap;gap:6px}.tkf-pills label{margin:0;font-weight:500;font-size:.85rem;border:1px solid #bfb3a8;border-radius:999px;padding:4px 11px;cursor:pointer;background:#fff;user-select:none}
 .tkf-pills input{position:absolute;opacity:0;pointer-events:none}.tkf-pills label:has(input:checked){background:var(--wine);border-color:var(--wine);color:#fff}
 .tkf-pills label:has(input:focus-visible){outline:2px solid var(--wine);outline-offset:2px}
@@ -157,7 +160,7 @@ $(_form_input("comment",t("form.edit.comment"),t("form.edit.comment.hint")))
 <label>$(_esc(t("form.langs")))</label><div class="tkf-pills"><label><input type="checkbox" id="f-l-nb" checked>Norsk</label><label><input type="checkbox" id="f-l-en">English</label><label><input type="checkbox" id="f-l-es">Español</label></div>
 $(texts("title","input"))
 <label>$(_esc(t("form.type")))$(_hint("form.type.hint"))</label><div class="tkf-pills" id="f-types">$(_form_pills("type",types))</div>
-<div class="tkf-row"><div><label for="f-date">$(_esc(t("form.date")))</label><input type="date" id="f-date"></div>
+<div class="tkf-row tkf-when"><div><label for="f-date">$(_esc(t("form.date")))</label><input type="date" id="f-date"></div>
 $(_form_input("start",t("form.start"),t("form.start.hint");attrs=" inputmode=\"numeric\" placeholder=\"20:00\" maxlength=\"9\""))$(_form_input("end",t("form.end"),t("form.end.hint");attrs=" inputmode=\"numeric\" placeholder=\"01:00\" maxlength=\"9\""))</div>
 <div class="tkf-row">$(_form_input("venue",t("form.venue")))$(_form_input("address",t("form.address")))</div>
 <div id="f-djbox" class="hidden">$(_form_input("dj","DJ",t("form.dj.hint")))</div>
