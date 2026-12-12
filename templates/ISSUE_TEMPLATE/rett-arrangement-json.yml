@@ -1,0 +1,29 @@
+# A correction as JSON, filled in by the form on the site («Rett opp» on an upcoming event; the link carries the JSON).
+# The «JSON» label is the key read by from-issue (json_correction in src/correction.jl).
+name: Rett opp arrangement (fra skjemaet på nettsiden)
+description: Rettelse ferdig utfylt fra skjemaet på nettsiden. Start fra «Rett opp» på arrangementet i kalenderen.
+title: "[Rettelse]: "
+labels: ["rettelse"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Feltet under er fylt ut fra skjemaet på [nettsiden]({{site_url}}/legg-til.html#skjema) med det som skal endres:
+        kryss av for samtykke nederst og send inn. Er feltet tomt, lim inn teksten som ble kopiert da du gikk videre.
+
+        En robot sjekker innholdet og lager et forslag som en redaktør ser over.
+  - type: textarea
+    id: json
+    attributes:
+      label: JSON
+      description: Fylt ut automatisk fra skjemaet på nettsiden.
+      render: json
+    validations:
+      required: true
+  - type: checkboxes
+    id: samtykke
+    attributes:
+      label: Samtykke
+      options:
+        - label: Personer som er nevnt (DJ, lærere, arrangør) har godtatt å bli oppført i den offentlige kalenderen.
+          required: true

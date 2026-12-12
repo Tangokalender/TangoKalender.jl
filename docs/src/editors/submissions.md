@@ -5,7 +5,7 @@ Anyone with a (free) GitHub account can submit events; an editor reviews them be
 
 | Route | Form | For |
 |:--|:--|:--|
-| The form on the site | «Legg til arrangement» → «Skjema» (sent through «Nytt arrangement (JSON)») | One event or a series, filled in on the site with a preview. See [The form on the site](@ref). |
+| The form on the site | «Legg til arrangement» → «Skjema» (sent through «Nytt arrangement (JSON)»; corrections through «Rett opp arrangement (fra skjemaet på nettsiden)», label `rettelse`) | One event or a series, filled in on the site with a preview. See [The form on the site](@ref). |
 | One event | «Nytt arrangement» | A single event, or a simple weekly series («Gjentas: Ukentlig»). |
 | Spreadsheet | «Nytt arrangement (fra tabell)» | Many dates: row 1 the column names, row 2 what all rows share, the rest only what differs. |
 | JSON | «Nytt arrangement (JSON)» | An AI assistant turns an event page into JSON, using the prompt on the site. |
@@ -29,6 +29,13 @@ the submitter still needs a GitHub account and the bot and the review work as fo
   and all later dates. The form sends `{"correct": "<id>", "scope": "one" or "series", "comment": …, "changes": {…}}`
   with only the fields that changed (so the link stays short);
   the bot applies what differs from the stored event, by the rules of the correction form.
+
+The link to GitHub carries the JSON, and GitHub refuses addresses longer than about 8 000 characters (the form stops
+at 6 000, since letters such as «å» and spaces take several characters each in an address, and a login on the way
+makes it longer). A description too long for that is reported in the form («Teksten er for lang …», with roughly how
+much to cut) and can't be sent from it. Only a series with many dates goes over the limit some other way: its JSON
+is copied, and the submitter pastes it into the empty GitHub form. A correction sends only the changed fields, so an
+old event with a long text can still be corrected.
 
 The form's code is fetched when someone starts to use it, so the other pages, and visitors who don't use it, load
 nothing extra. It needs a browser from about 2024 or later; without one, the GitHub forms remain.

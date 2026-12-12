@@ -479,6 +479,9 @@ end
  tmpl=read(joinpath(ROOT,"templates","ISSUE_TEMPLATE","nytt-arrangement-json.yml"),String)
  @test Set(strip(m[1]) for m in eachmatch(r"^      label: (.+)$"m,tmpl))==Set(["JSON","Samtykke"]) && occursin("render: json",tmpl)
  @test isempty([l for l in split(tmpl,'\n') if occursin(r"^\s+[a-z_]+: (\d{4}-\d{1,2}-\d{1,2}|\d{1,2}:\d{2})",l)])
+ fix=read(joinpath(ROOT,"templates","ISSUE_TEMPLATE","rett-arrangement-json.yml"),String)   # corrections from the site's form: same field, the label of corrections
+ @test Set(strip(m[1]) for m in eachmatch(r"^      label: (.+)$"m,fix))==Set(["JSON","Samtykke"]) && occursin("id: json",fix) && occursin("labels: [\"rettelse\"]",fix)
+ @test endswith(TK.json_correct_form_url(),"template=rett-arrangement-json.yml")
 end
 @testset "views, event pages, ics, rss" begin
  TK=TangoKalender; T=Date(2026,10,2)
@@ -1814,6 +1817,11 @@ include("correction_json_tests.jl")
     ev=TK.events_from_json(r["json"];today=T)[1][1]; @test ev["venue"]["city"]=="Oppegård" && ev["video"]==Dict("platform"=>"youtube","id"=>"dQw4w9WgXcQ")
     code,out=run_(TK.ADD_PAGE,Dict("values"=>merge(values,Dict("video"=>"https://example.org/film")),"types"=>["milonga"]))
     r=JSON.parse(out); @test code==0 && r["sendDisabled"] && any(m->occursin("YouTube",m),r["problems"])
+    # a text too long for the link to GitHub is a problem to fix in the form, not an empty form over there
+    code,out=run_(TK.ADD_PAGE,Dict("values"=>merge(values,Dict("desc-nb"=>repeat("Å danse tango er gøy. ",150))),"types"=>["milonga"]))
+    r=JSON.parse(out); @test code==0 && r["sendDisabled"] && any(m->occursin("for lang",m) && occursin("tegn",m),r["problems"])
+    code,out=run_(TK.ADD_PAGE,Dict("values"=>merge(values,Dict("desc-nb"=>repeat("Dans. ",300))),"types"=>["milonga"]))   # a long text that fits
+    r=JSON.parse(out); @test code==0 && !r["sendDisabled"] && isempty(r["problems"]) && length(r["sendUrl"])<=TK.MAX_URL && occursin("&json=",r["sendUrl"])
     code,out=run_("es/"*TK.ADD_PAGE,Dict("values"=>Dict("title-nb"=>"Milonga")))
     r=JSON.parse(out); @test code==0 && r["fetched"]==["../skjema/skjema.wasm"] && r["sendDisabled"] && "Falta «Fecha»." in r["problems"] && "«Tipo»: elegí al menos uno." in r["problems"] && occursin("Precio no indicado",r["card"])
     code,out=run_("en/"*TK.ADD_PAGE,Dict("values"=>merge(values,Dict("title-nb"=>"TaNgo MiLonga","start"=>"8 pm","link"=>"x.no/m")),"types"=>["milonga"]))
@@ -1829,7 +1837,7 @@ include("correction_json_tests.jl")
     @test r["filled"]["title"]=="Otra Milonga" && r["filled"]["date"]=="2026-12-14" && r["filled"]["start"]=="20:00" && r["filled"]["end"]=="00:00"
     @test r["filled"]["sendDisabled"] && occursin("Ingen endringer ennå",r["filled"]["problems"])            # nothing to send until something changes
     @test occursin("Du retter «Otra Milonga»",r["editNote"]) && startswith(r["sendText"],"Send rettelsen") && occursin("AVLYST",r["card"]) && occursin("DJ Ana",r["card"])
-    @test startswith(r["sendUrl"],TK.json_form_url()*"&title=Rettelse") && occursin("&json=",r["sendUrl"])
+    @test startswith(r["sendUrl"],TK.json_correct_form_url()*"&title=Rettelse") && occursin("&json=",r["sendUrl"])
     c=TK.json_correction(r["json"]); @test c["correct"]==id && c["scope"]=="one" && c["comment"]=="Ny DJ"
     @test Set(keys(c["changes"]))==Set(["dj","status"]) && !haskey(c,"event")   # only what changed travels, so a long description still fits in a link
     mktempdir() do d2   # and the robot applies what the page sends

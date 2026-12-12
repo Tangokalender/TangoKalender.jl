@@ -69,6 +69,8 @@ _strings!(
  "form.send"=>("Gå videre til GitHub ↗","Continue to GitHub ↗","Seguir a GitHub ↗"),
  "form.send.note"=>("Skjemaet på GitHub åpnes ferdig utfylt. Kryss av for samtykke og send inn der. Teksten kopieres også: er feltet «JSON» tomt, lim den inn der.","The GitHub form opens filled in. Tick the consent box and submit there. The text is also copied: if the «JSON» field is empty, paste it there.",
   "El formulario de GitHub se abre completo. Marcá el consentimiento y envialo ahí. El texto también se copia: si el campo «JSON» está vacío, pegalo ahí."),
+ "form.msg.long"=>("Teksten er for lang til å sendes inn herfra: kort ned beskrivelsen med omtrent {1} tegn.","The text is too long to send from here: shorten the description by about {1} characters.",
+  "El texto es demasiado largo para enviarlo desde acá: acortá la descripción en unos {1} caracteres."),
  "form.toolong"=>("For mange datoer for en lenke: teksten er kopiert. Lim den inn i feltet «JSON» på GitHub.","Too many dates for a link: the text has been copied. Paste it into the «JSON» field on GitHub.",
   "Demasiadas fechas para un enlace: el texto se copió. Pegalo en el campo «JSON» de GitHub."),
  "form.copy"=>("Kopier JSON","Copy JSON","Copiar JSON"),"form.json"=>("JSON som sendes","JSON that is sent","JSON que se envía"),
@@ -142,9 +144,9 @@ function _form_section(github_url=submit_form_url())
  types=[(s,_type_label(s)) for s in TYPE_ORDER]; music=[(s,_music_label(s)) for s in sort(collect(keys(_MUSIC)))]
  lname=("nb"=>"norsk","en"=>"English","es"=>"español")
  texts(kind,tag)=join(("""<div data-lang="$l"$(l=="nb" ? "" : " class=\"hidden\"")><label for="f-$kind-$l">$(_esc(t(kind=="title" ? "form.title" : "form.desc"))) <small>$n$(kind=="title" && l=="nb" ? " · "*_esc(t("form.title.hint")) : "")</small></label>$(tag=="input" ? "<input type=\"text\" id=\"f-$kind-$l\" lang=\"$l\" autocomplete=\"off\">" : "<textarea id=\"f-$kind-$l\" lang=\"$l\"></textarea>")</div>""" for (l,n) in lname),"")
- cfg=JSON.json(Dict("keys"=>[f.key for f in form_fields()],"base"=>root*FORM_DIR*"/","feed"=>root*"events.json","jsonUrl"=>json_form_url(),"maxUrl"=>MAX_URL,
+ cfg=JSON.json(Dict("keys"=>[f.key for f in form_fields()],"base"=>root*FORM_DIR*"/","feed"=>root*"events.json","jsonUrl"=>json_form_url(),"fixUrl"=>json_correct_form_url(),"maxUrl"=>MAX_URL,
   "ui"=>findfirst(==(_lang()),["nb","en","es"])-1,"lang"=>findfirst(==(_lang()),["nb","en","es"])-1,"city"=>site_city(),"wd"=>_dn().wd,"correctUrl"=>correct_form_url(),
-  "T"=>merge(Dict(k=>t("form."*k) for k in ("idle","loading","failed","ok","langreq","toolong","rep.sameday","rep.nth","rep.last","rep.sum","rep.excepted","rep.more",
+  "T"=>merge(Dict(k=>t("form."*k) for k in ("idle","loading","failed","ok","langreq","toolong","msg.long","rep.sameday","rep.nth","rep.last","rep.sum","rep.excepted","rep.more",
    "template.none","template.note","send","pick.fix","pick.copy",
    "edit.note","edit.send","edit.nochange","edit.notfound","edit.github","edit.title")),
    Dict("copied"=>t("embed.copied"),"edit.seriesdate"=>t("form.edit.seriesdate",t("form.date"),t("form.edit.one"))))))
@@ -297,6 +299,18 @@ function update(){
  var problems=last.problems.concat(lastRep?lastRep.problems.filter(function(p){return last.problems.indexOf(p)<0}):[]);
  if(!l.nb&&!l.en)problems.unshift(T.langreq);
  if(edit&&scope()==='series'&&(val('date')!==(edit.start||'').slice(0,10)||val('enddate')!==edit.enddate))problems.push(T['edit.seriesdate']);
+ // The link to GitHub carries the JSON, and GitHub refuses addresses over about 8 000 characters (`maxUrl` keeps a
+ // margin): indented JSON if it fits, else compact. A text that still doesn't fit is a problem to fix here; only a
+ // series with many dates goes by the clipboard.
+ var json=edit?correction(last.json):lastRep&&lastRep.dates.length?lastRep.json:last.json;
+ var base=edit?C.fixUrl+'&title='+encodeURIComponent(T['edit.title']+': '+(edit.title||'')+' ('+(edit.start||'').slice(0,10)+')'):C.jsonUrl;
+ var mk=function(j){return base+'&json='+encodeURIComponent(j)},tight=function(j){try{return JSON.stringify(JSON.parse(j))}catch(e){return j}};
+ var url=mk(json);if(url.length>C.maxUrl)url=mk(tight(json));
+ if(url.length>C.maxUrl){
+  var one=edit?url:mk(tight(last.json));
+  if(one.length>C.maxUrl)problems.push(fmt(T['msg.long'],Math.ceil((one.length-C.maxUrl)/10)*10));
+  url=base;
+ }
  var same=edit&&!last.changed;
  $('problems').innerHTML=(tplNote?'<p class="tkf-note">'+esc(tplNote)+'</p>':'')+(same&&!problems.length?'<p class="tkf-note">'+esc(T['edit.nochange'])+'</p>':problems.length?'<ul class="tkf-problems">'+problems.map(function(p){return'<li>'+esc(p)+'</li>'}).join('')+'</ul>':'<p class="tkf-ok">'+esc(T.ok)+'</p>');
  var out='';
@@ -308,11 +322,10 @@ function update(){
   $('repsum').textContent=lastRep.dates.length?'– '+fmt(T['rep.sum'],lastRep.dates.length,val('date')):'';
  }else $('repsum').textContent='';
  $('repout').innerHTML=out;
- var json=edit?correction(last.json):lastRep&&lastRep.dates.length?lastRep.json:last.json;
  $('json').textContent=json;
- var ok=!problems.length&&!(edit&&!last.changed),url=C.jsonUrl+(edit?'&title='+encodeURIComponent(T['edit.title']+': '+(edit.title||'')+' ('+(edit.start||'').slice(0,10)+')'):'')+'&json='+encodeURIComponent(json);
+ var ok=!problems.length&&!(edit&&!last.changed);
  $('send').disabled=!ok;$('copy').disabled=!ok;
- $('send').setAttribute('data-url',url.length<=C.maxUrl?url:C.jsonUrl);
+ $('send').setAttribute('data-url',url);
 }
 function nextDay(d){var p=d.split('-');return new Date(Date.UTC(+p[0],+p[1]-1,+p[2]+1)).toISOString().slice(0,10)}
 function stopEdit(){if(!edit)return;edit=null;if(x)x.clear();$('cancelled').checked=false;$('scope-one').checked=true;$('scope-series').checked=false;$('comment').value=''}
