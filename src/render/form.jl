@@ -67,8 +67,8 @@ _strings!(
  "form.langreq"=>("Tittel og beskrivelse må finnes på norsk eller engelsk (spansk kan komme i tillegg).","Title and description must be in Norwegian or English (Spanish can be added).",
   "El título y la descripción tienen que estar en noruego o inglés (el castellano puede sumarse)."),
  "form.send"=>("Gå videre til GitHub ↗","Continue to GitHub ↗","Seguir a GitHub ↗"),
- "form.send.note"=>("Skjemaet på GitHub åpnes ferdig utfylt. Kryss av for samtykke og send inn der. Teksten kopieres også: er feltet «JSON» tomt (det skjer i GitHub-appen), lim den inn der.","The GitHub form opens filled in. Tick the consent box and submit there. The text is also copied: if the «JSON» field is empty (it happens in the GitHub app), paste it there.",
-  "El formulario de GitHub se abre completo. Marcá el consentimiento y envialo ahí. El texto también se copia: si el campo «JSON» está vacío (pasa en la app de GitHub), pegalo ahí."),
+ "form.send.note"=>("Skjemaet på GitHub åpnes ferdig utfylt. Kryss av for samtykke og send inn der. Teksten kopieres også: er feltet «JSON» tomt, lim den inn der.","The GitHub form opens filled in. Tick the consent box and submit there. The text is also copied: if the «JSON» field is empty, paste it there.",
+  "El formulario de GitHub se abre completo. Marcá el consentimiento y envialo ahí. El texto también se copia: si el campo «JSON» está vacío, pegalo ahí."),
  "form.toolong"=>("For mange datoer for en lenke: teksten er kopiert. Lim den inn i feltet «JSON» på GitHub.","Too many dates for a link: the text has been copied. Paste it into the «JSON» field on GitHub.",
   "Demasiadas fechas para un enlace: el texto se copió. Pegalo en el campo «JSON» de GitHub."),
  "form.copy"=>("Kopier JSON","Copy JSON","Copiar JSON"),"form.json"=>("JSON som sendes","JSON that is sent","JSON que se envía"),
@@ -373,7 +373,7 @@ Array.prototype.forEach.call(form.querySelectorAll('[data-ui]'),function(b){b.on
 $('copy').onclick=function(){navigator.clipboard.writeText($('json').textContent).then(function(){$('sendnote').textContent=T.copied})};
 $('send').onclick=function(){
  var url=$('send').getAttribute('data-url'),go=function(){window.open(url,'_blank','noopener')};
- try{navigator.clipboard.writeText($('json').textContent).catch(function(){})}catch(e){}   // always copied: some ways into GitHub (its app) drop the link's fields
+ try{navigator.clipboard.writeText($('json').textContent).catch(function(){})}catch(e){}   // always copied, in case the GitHub form opens without the text
  if(url.indexOf('&json=')<0)$('sendnote').textContent=T.toolong;   // too long for a link: the empty form opens
  go();
 };
