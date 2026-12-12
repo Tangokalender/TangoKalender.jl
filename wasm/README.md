@@ -28,7 +28,7 @@ module plus WasmCodegen's 15 KB `julia.mjs`. `node wasm/demo.mjs` shows it.
 
 1. **Compiling the trim-safe code works**, with WasmCodegen, for dates, the card and JSON output. It is the code
    `tangoedit` already trims, so one version of the logic is realistic for these parts.
-2. **Regular expressions block both compilers.** `Regex` is PCRE2, a C library. `check`, `_ymd`, `_parse_dt`,
+2. **Regular expressions block both compilers** (solved in the package on 2026-12-12, see «The demo page»; this is what was found first). `Regex` is PCRE2, a C library. `check`, `_ymd`, `_parse_dt`,
    `_move_stamp`, `_repeat_series`, `_host` and all of `set_field`'s parsing (`TIME_RE`, capitals, DJ prefix) use it:
    about 25 uses in eventstruct/repeat/eventform/term and 42 in issue.jl. Ways out:
    - write the fixed-shape ones by hand (as `overrides.jl` does for `_ymd`, `_parse_dt`, `_host`; they gave the
@@ -80,18 +80,20 @@ that differ; corrections show the card with insertions and deletions next to the
 
 ## The demo page
 
-`julia --project=wasm wasm/build.jl` compiles `wasm/form.jl` (573 KB, 78 s) and writes `wasm/demo/index.html`: one
-786 KB file with the module and WasmCodegen's JavaScript host inside, so it opens from disk. A form (language tick
+`julia --project=wasm wasm/build.jl` compiles `wasm/form.jl` and writes `wasm/demo/index.html`: one
+file with the module and WasmCodegen's JavaScript host inside, so it opens from disk. A form (language tick
 boxes, folded extra fields, a folded repeat panel), the card, the problems and the JSON; «Rette et som finnes» fills
 the form from the calendar's `events.json` and marks changes in the card. The button opens the JSON issue form with
 the JSON prefilled (for a new event; nothing is sent before that).
 
-- `check`, `card_lines`, `recurrence_dates`, `repeat_event`, `_t` and `event_text` are the package's. `check` is
-  its source text with the five patterns swapped for hand-written tests (`overrides.jl`); `cmp.jl` compares the
-  replacements with the originals on the 206 fixture events and some odd stamps (all equal).
-- Reading the form's texts (`build` in `form.jl`) is written for the demo, since `set_field` needs regular
-  expressions. So there is no capitals rule, no «TDJ» fix and no «2030» for a time here, and messages from `check`
-  are in English.
+- Since 2026-12-12 the form path of the package has no `Regex` (`src/scan.jl`), so the module is the package's own
+  code throughout: `set_field` (the editors' form: «16.10.2026», «kl. 20», «0030», the capitals rule, «TDJ Ana» →
+  «Ana», «150 kr», «x.no» → «https://x.no»), `check`, `card_lines`, `recurrence_dates`, `repeat_event`, `_t`,
+  `event_text`. `overrides.jl` now only replaces the ScopedValues. `form.jl` is plumbing plus this page's own rules:
+  date, start time, venue and organiser must be filled in, a new event can't be in the past, a new milonga names its DJ.
+- The page starts the form over and sets every field after each change (about 25 `set_field` calls), so the module
+  needs no rules about the order of edits. Messages from `set_field` are Norwegian; those from `check` are English.
+- With `set_field` the module is 832 KB (229 KB gzip), the page 1.1 MB; a build takes about 76 s.
 - Decided 2026-12-12: times are typed as 24-hour text («20:30», «2030», «kl. 20»; no AM/PM); no city field (the
   robot fills in the site's city); a new milonga must name its DJ, and «TBA» is accepted and stored as written. The DJ
   rule is enforced in this form only for now (the issue forms, the spreadsheet and JSON don't have it); adding it to
