@@ -70,6 +70,8 @@ TangoKalender.events_from_form
 TangoKalender.events_from_table
 TangoKalender.events_from_json
 TangoKalender.apply_correction
+TangoKalender.json_correction
+TangoKalender.apply_json_correction
 TangoKalender.correction_url
 TangoKalender.submission_schema
 ```

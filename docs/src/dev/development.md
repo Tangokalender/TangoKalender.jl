@@ -25,6 +25,12 @@ instead of about 30 s. Add new commands or slow first-use paths there.
 `.github/workflows/tangoedit.yml` builds it on Linux, Windows and macOS monthly and on every release tag, and
 attaches the archives to the GitHub release.
 
+## The form's WebAssembly module
+
+`julia --project=wasm wasm/build.jl` compiles the form on the site into `assets/form/` (see
+[The form on the site](@ref form-wasm)). The module is committed; rebuild it after changing code the form uses
+(`src/eventform.jl`, `src/eventstruct.jl`, `src/repeat.jl`, `src/scan.jl`, `src/render/term.jl`, `wasm/form.jl`).
+
 ## Documentation
 
 ```bash

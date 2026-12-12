@@ -5,11 +5,32 @@ Anyone with a (free) GitHub account can submit events; an editor reviews them be
 
 | Route | Form | For |
 |:--|:--|:--|
+| The form on the site | «Legg til arrangement» → «Skjema» (sent through «Nytt arrangement (JSON)») | One event or a series, filled in on the site with a preview. See [The form on the site](@ref). |
 | One event | «Nytt arrangement» | A single event, or a simple weekly series («Gjentas: Ukentlig»). |
 | Spreadsheet | «Nytt arrangement (fra tabell)» | Many dates: row 1 the column names, row 2 what all rows share, the rest only what differs. |
-| JSON | «Nytt arrangement (JSON)» | An AI assistant turns an event page into JSON, using the prompt on the site. (The experimental form page sends its JSON here too.) |
-| Correction | «Rett opp» on each event | Change or cancel one date, or all later dates in its series. A blank field means unchanged; `-` clears. |
-| Correction from the site's form (experimental) | «Nytt arrangement (JSON)» | «Rett opp» on an upcoming event opens the form on the site with the event filled in. It sends `{"correct": "<id>", "scope": "one" or "series", "event": {…}}`; the bot applies what differs from the stored event, by the same rules as the correction form. |
+| JSON | «Nytt arrangement (JSON)» | An AI assistant turns an event page into JSON, using the prompt on the site. |
+| Correction | «Rett opp» on each event | Change or cancel one date, or all later dates in its series. Upcoming events open in the form on the site; past ones, and browsers that can't run the form, get the GitHub form (a blank field means unchanged; `-` clears). |
+
+## The form on the site
+
+`legg-til.html#skjema` has a form in Norwegian, English and Spanish. It checks the fields as they are typed, with the
+same rules the editors' tools use, and shows the event as a card before anything is sent. «Send» opens the
+«Nytt arrangement (JSON)» form on GitHub with the JSON filled in (or copies it when it is too long for a link), so
+the submitter still needs a GitHub account and the bot and the review work as for the other routes.
+
+- **Times** are typed as 24-hour text («20:30», «2030», «kl. 20»).
+- **Town** («Poststed») is filled in with the site's city and can be changed: venues just outside the city are
+  allowed, and the editors decide what is too far away.
+- **DJ** must be given for a new milonga; «TBA» is accepted and stored as written. Only this form asks for it.
+- **Repeat** makes a weekly or monthly series, with dates to skip, and shows the dates.
+- **An event of the calendar** can be fetched as the template of a new one, or to be corrected.
+- **Corrections:** «Rett opp» on an upcoming event opens the form with the event filled in. The card marks what
+  changes; the event can be cancelled, a comment added, and in a series the change can apply to this date or to this
+  and all later dates. The form sends `{"correct": "<id>", "scope": "one" or "series", "comment": …, "event": {…}}`;
+  the bot applies what differs from the stored event, by the rules of the correction form.
+
+The form's code is fetched when someone starts to use it, so the other pages, and visitors who don't use it, load
+nothing extra. It needs a browser from about 2024 or later; without one, the GitHub forms remain.
 
 ## What the intake bot does
 
@@ -18,7 +39,9 @@ When an issue with the label `nytt-arrangement` or `rettelse` is opened or edite
 1. reads the form and writes or changes the event files, checking the whole calendar;
    new dates of an existing series join it (see below);
 2. looks up map positions for new addresses (`venues.json`);
-3. opens a pull request on the branch `arrangement/issue-<number>` with a summary, and comments on the issue.
+3. opens a pull request on the branch `arrangement/issue-<number>` with a summary, and comments on the issue. The
+   summary names the GitHub account that sent the form and shows the event as a card; several dates show the first
+   card and a table of what differs, and a correction shows the card with what was added and removed.
 
 If the form can't be read, the bot explains what's wrong in a comment and adds the label `trenger-retting`. When the
 submitter edits the issue, the bot tries again. The AI form accepts a few field names that assistants tend to guess

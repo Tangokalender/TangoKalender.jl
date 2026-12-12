@@ -40,14 +40,17 @@ functions. A test fails on a hard-coded site URL.
   that pick the current day themselves (`src/render/svg.jl`), and an iframe list (`src/render/embed.jl`).
 - **Languages** (`src/i18n.jl`): Norwegian at `/`, English at `/en/`, Spanish at `/es/`, with the same file names.
   Every UI string is in `_T` in all three languages; a test fails on a missing one.
-- **Submission pages** (`src/render/submit.jl`, `src/llms.jl`): «Legg til», the AI prompt and `llms.txt`.
+- **Submission pages** (`src/render/submit.jl`, `src/render/form.jl`, `src/llms.jl`): «Legg til» with the form (see
+  [The form on the site](@ref form-wasm)), the AI prompt and `llms.txt`.
 
 ## Intake
 
 The issue forms' labels are the parser's keys, so the canonical forms live in `templates/ISSUE_TEMPLATE/` and data
 repositories get rendered copies. [`parse_issue_form`](@ref TangoKalender.parse_issue_form) splits a form; the plain form, the spreadsheet
 ([`events_from_table`](@ref TangoKalender.events_from_table)) and the JSON route ([`events_from_json`](@ref TangoKalender.events_from_json)) all end in the same event rules,
-and corrections go through [`apply_correction`](@ref TangoKalender.apply_correction). Times are always recomputed as Norwegian local time.
+and corrections go through [`apply_correction`](@ref TangoKalender.apply_correction). A correction from the form on the site arrives as JSON
+([`TangoKalender.json_correction`](@ref)); [`TangoKalender.apply_json_correction`](@ref) turns what differs from the stored event into a correction form
+and applies it the same way. Times are always recomputed as Norwegian local time.
 
 ## Bulk edits and trimming
 
@@ -59,6 +62,23 @@ struct. That code is written so `juliac --trim` can compile it into the stand-al
 - terminal output goes through [`TangoKalender.ansi_text`](@ref) instead of StyledStrings.
 
 Keep it that way and run `bin/build_tangoedit.sh` after changing that path.
+
+## [The form on the site](@id form-wasm)
+
+The form on `legg-til.html` runs the package's own code in the browser: `wasm/form.jl` wraps `set_field`, `check`,
+`card_lines`, `recurrence_dates`, `repeat_event`, `_t` and `event_text`, and `julia --project=wasm wasm/build.jl`
+compiles it with WasmCodegen.jl into `assets/form/skjema.wasm` (about 880 KB, 240 KB compressed) with the host
+`julia.mjs`. Both files are committed, and `write_site` copies them to `skjema/`. `src/render/form.jl` holds the
+page's HTML, CSS and script; the script fetches the module on the first use of the form.
+
+- The code the form reaches has no `Regex` (PCRE is a C library): text is read by hand in `src/scan.jl`, and a
+  testset compares it with the old regular expressions.
+- `wasm/overrides.jl` replaces the scoped values (`LANG`, `SITE`) for the module; `[texts]` overrides from
+  `site.toml` don't reach it.
+- **Run `wasm/build.jl` after changing that path** (about two and a half minutes) and commit the module. A Node test
+  (`test/js/form.mjs`, Node 24+) runs the page script against the committed module and compares it with native
+  Julia, so a stale module fails the tests where Node is available.
+- `wasm/README.md` has the record of the experiments behind it (WasmCodegen and WasmTarget).
 
 ## The event form and TangoTUI (experimental)
 

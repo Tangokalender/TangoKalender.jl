@@ -13,6 +13,9 @@ kartposisjoner (`venues.json`), innstillinger (`site.toml`) og innsendingsskjema
 
 **Dokumentasjon** (engelsk) for byer, redaktører og utviklere: https://tango.oslo.no/TangoKalender.jl/stable/
 
+Arrangører legger inn og retter arrangementer i et skjema på nettsiden (norsk, engelsk og spansk) med forhåndsvisning;
+skjemaet kjører pakkens egen kode i nettleseren (WebAssembly) og sender til GitHub, der en redaktør godkjenner.
+
 Redaktører trenger bare skrivetilgang til sin bys data-repo. Koden endres her og tas i bruk av hver by ved å
 oppdatere versjonen i data-repoets `Project.toml`.
 
