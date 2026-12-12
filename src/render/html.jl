@@ -5,10 +5,16 @@ _sortkey(e)=string(_val(e,"start",""))
 "`(DateTime, has_time)` for an ISO `start`/`end` string (offset ignored), or `nothing`."
 # Parsed and formatted by hand rather than with Dates' format strings, which `juliac --trim` can't compile.
 function _parse_dt(raw)
- m=match(r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T([0-9]{2}):([0-9]{2})(?::([0-9]{2}))?)?(?:Z|[+-][0-9]{2}:[0-9]{2})?$",raw)
- isnothing(m) && return nothing
- n=[isnothing(c) ? 0 : parse(Int,c) for c in m.captures]
- try (DateTime(n[1],n[2],n[3],n[4],n[5],n[6]),occursin('T',raw)) catch; nothing end
+ s=String(raw); _day_at(s,1) || return nothing
+ y=_num(s,1,4); mo=_num(s,6,2); d=_num(s,9,2); h=0; mi=0; se=0; i=11; timed=false
+ if _at(s,i,'T')   # THH:MM or THH:MM:SS
+  _hm_at(s,i+1) || return nothing
+  h=_num(s,i+1,2); mi=_num(s,i+4,2); i+=6; timed=true
+  if _at(s,i,':'); _digs(s,i+1,2) || return nothing; se=_num(s,i+1,2); i+=3; end
+ end
+ i+=_zone(s,i); i==ncodeunits(s)+1 || return nothing
+ (1<=mo<=12 && 1<=d<=daysinmonth(y,mo) && ((h<=23 && mi<=59 && se<=59) || (h==24 && mi==0 && se==0))) || return nothing   # 24:00:00 is the next day
+ (DateTime(y,mo,d,h,mi,se),timed)
 end
 _hm(dt)=_two(hour(dt))*":"*_two(minute(dt))
 "Last day of an event: an end at or before 06:00 the next day still belongs to the evening that started it."

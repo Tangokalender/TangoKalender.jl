@@ -17,11 +17,12 @@ end
 function parse_every(s::AbstractString)
  t=lowercase(s)
  t=="weekly" && return (:week,1); t=="biweekly" && return (:week,2); t=="monthly" && return (:month,1)
- m=match(r"^([0-9]+)?-?(week|month)s?$",t)
- isnothing(m) && throw(ArgumentError("--every needs week, Nweeks, month or Nmonths (e.g. 2weeks), got \"$s\""))
- n=isnothing(m[1]) ? 1 : parse(Int,something(m[1]))
+ u=_chop_suffix(t,("s",)); unit=endswith(u,"week") ? :week : endswith(u,"month") ? :month : :none
+ num=_chop_suffix(_chop_suffix(u,("week","month")),("-",))   # what is left in front: nothing or a number
+ (unit!==:none && all(_isdig,num)) || throw(ArgumentError("--every needs week, Nweeks, month or Nmonths (e.g. 2weeks), got \"$s\""))
+ n=isempty(num) ? 1 : something(tryparse(Int,num),0)
  n>=1 || throw(ArgumentError("--every needs a number of at least 1, got \"$s\""))
- (something(m[2])=="week" ? :week : :month,n)
+ (unit,n)
 end
 const _ORDINALS=["first","second","third","fourth","fifth"]
 "`thursday`, `thu` → 4; `nothing` if not a weekday."
@@ -31,7 +32,8 @@ function _weekday(s::AbstractString)
  nothing
 end
 function _ordinal(s::AbstractString)
- m=match(r"^([1-5])(st|nd|rd|th)?$",s); isnothing(m) || return parse(Int,something(m[1]))
+ t=String(s)
+ !isempty(t) && '1'<=t[1]<='5' && SubString(t,2) in ("","st","nd","rd","th") && return Int(t[1]-'0')
  i=findfirst(==(s),_ORDINALS); isnothing(i) ? nothing : i
 end
 "`2nd-thursday`, `last-friday`, `2nd-last-sunday` → `(nth, weekday)` (`nth<0` counts from the end)."
@@ -106,13 +108,13 @@ _in_ranges(d::Date,rs::Vector{Tuple{Date,Date}})=any(r->r[1]<=d<=r[2],rs)
 _ymd_str(d::Date)="$(year(d))-$(_two(month(d)))-$(_two(day(d)))"
 "Stamp `s` (a date, or a datetime) moved to day `d`, keeping its time and recomputing the Oslo offset."
 function _move_stamp(s::String, d::Date)
- m=match(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T([0-9]{2}):([0-9]{2}):([0-9]{2})",s)
- isnothing(m) && return _ymd_str(d)
- h=something(m[1])
- "$(_ymd_str(d))T$h:$(something(m[2])):$(something(m[3]))$(_oslo_offset(d,parse(Int,h)))"
+ (_day_at(s,1) && _at(s,11,'T') && _hm_at(s,12) && _at(s,17,':') && _digs(s,18,2)) || return _ymd_str(d)
+ "$(_ymd_str(d))T$(SubString(s,12,19))$(_oslo_offset(d,_num(s,12,2)))"
 end
 "The series of new copies of `t`: its `series`, else its id without a trailing date."
-_repeat_series(t::Event)=something(t.series,replace(t.id,r"-[0-9]{4}-[0-9]{2}-[0-9]{2}$"=>""))
+_repeat_series(t::Event)=something(t.series,_undated(t.id))
+"An id without a date at its end («milonga-2026-10-01» → «milonga»)."
+_undated(id::String)=(n=ncodeunits(id); n>=11 && _at(id,n-10,'-') && _day_at(id,n-9) ? String(SubString(id,1,prevind(id,n-10))) : id)
 """
     repeat_event(t, d; series, today) -> Event
 
@@ -341,7 +343,7 @@ function repeat_main(args::AbstractVector{<:AbstractString}; io::IO=stdout, err:
    kv=split(a[3:end],'=';limit=2); k=kv[1]; v=length(kv)==2 ? String(kv[2]) : ""
    if k=="root" && !isempty(v); root=v
    elseif k=="every" && !isempty(v); every=v
-   elseif k=="on" && occursin(r"^[0-9]{4}-",v)
+   elseif k=="on" && _digs(v,1,4) && _at(v,5,'-')
     for x in split(v,','; keepempty=false)
      d=_ymd(x); (isnothing(d) || length(x)!=10) && return usage("--on needs dates YYYY-MM-DD, got \"$x\""); push!(ondates,d)
     end

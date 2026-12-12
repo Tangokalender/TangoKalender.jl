@@ -1767,3 +1767,4 @@ end
  _,er=TK.events_from_table("Tittel\tTypo\tDato\nMilonga\tMilonga\t2026-11-04";today=T)                 # headings with one typo: the old message
  @test only(er)=="Ukjent kolonne «Typo». Gyldige kolonner: $(join(TK.TABLE_COLUMNS,", "))."
 end
+include("scan_tests.jl")

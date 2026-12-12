@@ -22,24 +22,31 @@ _checked(v)=[strip(m[1]) for m in eachmatch(r"^\s*- \[[xX]\]\s*(.+?)\s*$"m,v)]
 _ticked(v)=!isempty(_checked(v)) || lowercase(strip(v)) in ("ja","x","yes","y","1","true","sant")
 function _slug(s)
  s=lowercase(replace(s,"æ"=>"ae","Æ"=>"ae","ø"=>"o","Ø"=>"o","å"=>"a","Å"=>"a"))
- s=strip(replace(Base.Unicode.normalize(s;stripmark=true),r"[^a-z0-9]+"=>"-"),'-')
+ s=strip(_squeeze(c->'a'<=c<='z' || _isdig(c),Base.Unicode.normalize(s;stripmark=true),'-'),'-')
  s=String(rstrip(first(s,50),'-')); isempty(s) ? "arrangement" : s
 end
 "A date as `ÅÅÅÅ-MM-DD`, or `DD.MM.ÅÅÅÅ` (Norwegian Excel) / `DD/MM/YYYY` (UK, Argentina); `nothing` if invalid."
 function _date(s)
- m=match(r"^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$",s); isnothing(m) || return tryparse(Date,"$(m[1])-$(lpad(m[2],2,'0'))-$(lpad(m[3],2,'0'))")
- m=match(r"^\s*(\d{1,2})[./](\d{1,2})[./](\d{4})\s*$",s); isnothing(m) || return tryparse(Date,"$(m[3])-$(lpad(m[2],2,'0'))-$(lpad(m[1],2,'0'))")
- nothing
+ cs=collect(strip(s)); n=length(cs); i=1; nums=Int[]; lens=Int[]; seps=Char[]
+ while i<=n   # three numbers with two separators between them
+  a=i; v=0; while i<=n && _isdig(cs[i]); v=10v+Int(cs[i]-'0'); i+=1; end
+  (i==a || i-a>4) && return nothing
+  push!(nums,v); push!(lens,i-a); i>n && break
+  push!(seps,cs[i]); i+=1; i>n && return nothing
+ end
+ length(nums)==3 || return nothing
+ y,mo,d=if lens[1]==4 && lens[2]<=2 && lens[3]<=2 && seps[1]=='-' && seps[2]=='-'; (nums[1],nums[2],nums[3])
+  elseif lens[1]<=2 && lens[2]<=2 && lens[3]==4 && all(in(('.','/')),seps); (nums[3],nums[2],nums[1])
+  else return nothing end
+ 1<=mo<=12 && 1<=d<=daysinmonth(y,mo) ? Date(y,mo,d) : nothing
 end
-"Clock times as people type them: «20:30», «20.30», «2030», «930», «20», optionally after «kl.» (any case)."
-const TIME_RE=r"^\s*(?:kl\.?\s*)?([0-9]{1,2})(?:[:.]?([0-9]{2}))?\s*$"i
 """
 A clock time as `"HH:MM"`, or `nothing`: «20:30», «20.30», «2030», «930», «20» (whole hours), optionally after «kl.».
 24:00 only with `allow24` (an end time).
 """
 function _time(s;allow24=false)
- m=match(TIME_RE,s); isnothing(m) && return nothing
- h,mi=parse(Int,m[1]),isnothing(m[2]) ? 0 : parse(Int,m[2]); t="$(lpad(h,2,'0')):$(lpad(mi,2,'0'))"
+ c=_clock(s); isnothing(c) && return nothing
+ h,mi=c; t="$(_two(h)):$(_two(mi))"
  (h<24 && mi<60) || (allow24 && t=="24:00") ? t : nothing
 end
 # ── Capitals: no all-caps titles, no creative mixed case («ThIS iS …»); abbreviations (ESA, DJ, KTW) are fine ──
@@ -70,10 +77,10 @@ against it.
 """
 function _caps_problem(label::AbstractString, text::AbstractString; kind::Symbol=:title)
  long=kind===:text
- t=long ? replace(text,r"https?://\S+|[@#][\w.]+"=>"") : text
+ t=long ? _plain_words(text) : text
  letters=[c for c in t if isletter(c)]
  shouting=length(letters)>=(long ? 20 : 6) && count(isuppercase,letters)>length(letters)/2
- words=[m.match for m in eachmatch(r"\p{L}+",t)]
+ words=_words(t)
  odd=kind===:title ? [String(w) for w in words if !_word_ok(w)] : String[]
  (shouting || !isempty(odd)) || return nothing
  fix(w)=(cs=collect(lowercase(w)); string(uppercase(cs[1]),cs[2:end]...))
@@ -84,11 +91,25 @@ function _caps_problem(label::AbstractString, text::AbstractString; kind::Symbol
   shouting && lowercase(w) in _SMALL_WORDS && return n[]==1 ? fix(w) : lowercase(w)   # «de», «og», «the» …
   allcaps || !_word_ok(w) || (shouting && all(isuppercase,w) && length(w)>3) ? fix(w) : w
  end
- sug=replace(text,r"\p{L}+"=>respell)
+ sug=_map_words(respell,text)
  why=shouting ? "har for mange store bokstaver" : "blander store og små bokstaver uvanlig ($(join(("«$w»" for w in first(odd,3)),", ")))"
  long ? "«$label» $why. Skriv vanlig tekst; korte ord som ESA er greit." :
   kind===:name ? "«$label» $why. Skriv for eksempel «$(strip(sug))»." :
   "«$label» $why. Skriv for eksempel «$(strip(sug))» – korte ord som ESA er greit."
+end
+"`text` without links, @handles and #tags, which the capitals rule doesn't count."
+function _plain_words(text::AbstractString)
+ cs=collect(text); n=length(cs); io=IOBuffer(); i=1
+ at(k,w)=k+length(w)-1<=n && all(j->cs[k+j-1]==w[j],1:length(w))
+ while i<=n
+  k=at(i,"https://") ? i+8 : at(i,"http://") ? i+7 : 0
+  if k>0 && k<=n && !isspace(cs[k])            # a link: to the next space
+   i=k; while i<=n && !isspace(cs[i]); i+=1; end
+  elseif (cs[i]=='@' || cs[i]=='#') && i<n && (_wordchar(cs[i+1]) || cs[i+1]=='.')   # @handle, #tag
+   i+=1; while i<=n && (_wordchar(cs[i]) || cs[i]=='.'); i+=1; end
+  else print(io,cs[i]); i+=1 end
+ end
+ String(take!(io))
 end
 "Short words that go to lower case in the suggested spelling of a shouting title (Norwegian, English, Spanish)."
 const _SMALL_WORDS=Set(["og","i","på","med","for","til","av","om","the","of","and","in","on","at","to","a","de","del","la","las","el","los","y","en","con","al"])
@@ -99,10 +120,22 @@ const _SMALL_WORDS=Set(["og","i","på","med","for","til","av","om","the","of","a
 («Djordje» stays), and only when a name is left. `note` is the Norwegian line for the bot's report.
 """
 function _strip_dj_prefix(s::AbstractString)
- m=match(r"^\s*(?:t\.?\s?dj|dj)\b\s*[:.\-–]?\s*(\S.*)$"is,s)
- isnothing(m) && return (String(strip(s)),nothing)
- name=String(strip(m[1]))
+ name=_after_dj(s)
+ isnothing(name) && return (String(strip(s)),nothing)
  (name,"«DJ»: «$(strip(s))» er lagret som «$name» – feltet heter allerede DJ, så «DJ»/«TDJ» foran navnet trengs ikke.")
+end
+"What follows a «DJ»/«TDJ»/«T.DJ»/«T DJ» word at the start of `s` (any case; after an optional «:», «.», «-» or «–»), or nothing."
+function _after_dj(s::AbstractString)
+ cs=collect(lstrip(s)); n=length(cs); i=1; is(k,c)=k<=n && lowercase(cs[k])==c
+ if is(1,'t'); i=2; i<=n && cs[i]=='.' && (i+=1); i<=n && isspace(cs[i]) && !is(i,'d') && (i+=1); end
+ (is(i,'d') && is(i+1,'j')) || return nothing
+ i+=2; (i<=n && !_wordchar(cs[i])) || return nothing          # a word of its own: «Djordje» and «DJs» stay
+ j=i; while j<=n && isspace(cs[j]); j+=1; end
+ if j<=n && cs[j] in (':','.','-','–')                         # the separator, unless nothing follows it
+  k=j+1; while k<=n && isspace(cs[k]); k+=1; end
+  k<=n && (j=k)
+ end
+ j<=n ? String(strip(String(cs[j:n]))) : nothing
 end
 "Price text meaning «not known yet» (after `_price_unknown`'s folding): stored without a price, with a note."
 const _NO_PRICE=Set(["tba","tbd","tbc","tba kr","kommer","kommer senere","kommer snart","ukjent","ikke bestemt","ikke klart",
@@ -115,7 +148,7 @@ so such entries are stored without one (Oslo #121) instead of refused.
 """
 function _price_unknown(s::AbstractString)
  isempty(strip(s)) && return false
- t=strip(replace(Base.Unicode.normalize(String(s);stripmark=true,casefold=true),r"[^\p{L}\p{N}]+"=>" "))
+ t=strip(_squeeze(c->isletter(c) || isnumeric(c),Base.Unicode.normalize(String(s);stripmark=true,casefold=true),' '))
  isempty(t) || t in _NO_PRICE || replace(t," "=>"") in _NO_PRICE   # «T.B.A.» → «t b a» → «tba»
 end
 """
@@ -126,20 +159,42 @@ returned unchanged (and refused later if it isn't a URL).
 """
 function _fix_link(label::AbstractString, s::AbstractString)
  t=String(strip(s))
- (isempty(t) || occursin(r"^https?://"i,t) || !occursin(r"^(?:www\.)?[\p{L}\d-]+(?:\.[\p{L}\d-]+)*\.\p{L}{2,}(?:[/?#]\S*)?$",t)) && return (t,nothing)
+ l=lowercase(t)
+ (isempty(t) || startswith(l,"http://") || startswith(l,"https://") || !_bare_address(t)) && return (t,nothing)
  u="https://"*t
  (u,"«$label»: «$t» er lagret som «$u».")
+end
+"A web address without its scheme: «x.no», «www.x.no/milonga?a=1» (labels of letters, digits and «-», a last one of letters)."
+function _bare_address(t::AbstractString)
+ i=findfirst(in(('/','?','#')),t)
+ host=isnothing(i) ? t : SubString(t,1,prevind(t,i))
+ isnothing(i) || !any(isspace,SubString(t,i)) || return false
+ p=split(host,'.'); length(p)>=2 || return false
+ all(x->!isempty(x) && all(c->isletter(c) || isnumeric(c) || c=='-',x),p) && length(p[end])>=2 && all(isletter,p[end])
 end
 "Every word capitalised, small words («de», «og», «la» …) in lower case after the first: «ANA DE LA ROSA» → «Ana de la Rosa»."
 function _word_case(s::AbstractString)
  n=Ref(0)
- replace(s,r"\p{L}+"=>function(w)
+ _map_words(s) do w
   n[]+=1; cs=collect(lowercase(w))
   n[]>1 && String(cs) in _SMALL_WORDS ? String(cs) : string(uppercase(cs[1]),cs[2:end]...)
- end)
+ end
 end
 "Sentence case: lower case, with a capital at the start and after «.», «!», «?» or a line break."
-_sentence_case(s::AbstractString)=replace(lowercase(s),r"(^|[.!?]\s+|\n\s*)(\p{L})"=>m->m[1:end-1]*uppercase(m[end:end]))
+function _sentence_case(s::AbstractString)
+ io=IOBuffer(); cap=false; punct=false; first_=true   # cap: the next letter starts a sentence; punct: «.», «!» or «?» was just seen
+ for c in lowercase(s)
+  if isletter(c); print(io,cap || first_ ? uppercase(c) : c); cap=false; punct=false; first_=false
+  else
+   first_=false
+   print(io,c)
+   if c=='\n'; cap=true
+   elseif isspace(c); cap=cap || punct
+   else cap=false; punct=c in ('.','!','?') end
+  end
+ end
+ String(take!(io))
+end
 """
     _caps_normalize(label, text; kind=:title) -> (text, note or nothing)
 
@@ -158,7 +213,9 @@ end
 const CAPS_FIELDS=["Tittel"=>:title,"Tittel (andre språk)"=>:title,"Tittel (spansk)"=>:title,
  "Arrangør"=>:title,"Sted"=>:title,"Adresse"=>:title,"DJ"=>:name,"Lærere"=>:name,
  "Beskrivelse"=>:text,"Beskrivelse (andre språk)"=>:text,"Beskrivelse (spansk)"=>:text]
-_parse_int(s)=tryparse(Int,replace(strip(s),r"(?i)\s*(kr|nok|,-)\s*$"=>"",r"\s"=>""))
+_parse_int(s)=tryparse(Int,_spaceless(_chop_suffix(strip(s),("kr","nok",",-");fold=true)))
+"Words that may stand around a suggested amount in «Pris (kr)» (after folding to lower case without accents)."
+const _PRICE_WORDS=("forslag","foreslatt","anbefalt","veiledende","suggested","suggestion","recommended","sugerido","sugerida","kr","nok","ca")
 "Pay-what-you-can wordings accepted in «Pris (kr)», in lower case without accents (Norwegian, English, Spanish)."
 const PWYC_PHRASES=Set(["betal det du kan","betal hva du kan","betal det du vil","betal hva du vil","frivillig bidrag","frivillig betaling",
  "donasjon","pay what you can","pay what you want","pay as you wish","donation","by donation","pwyc","a la gorra","gorra","a voluntad"])
@@ -171,8 +228,18 @@ The «Pris (kr)» field: «150» or «150 kr» → `(150, false)`; «Betal det d
 function _parse_price(s)
  n=_parse_int(s); isnothing(n) || return n<0 ? nothing : (n,false)
  t=Base.Unicode.normalize(String(s);stripmark=true,casefold=true)
- nums=[m.match for m in eachmatch(r"\d+",t)]; length(nums)>1 && return nothing
- t=strip(replace(t,r"\d+|\b(forslag|foreslatt|anbefalt|veiledende|suggested|suggestion|recommended|sugerido|sugerida|kr|nok|ca)\b"=>" ",r"[^\p{L}]+"=>" "))
+ nums=_digit_runs(t); length(nums)>1 && return nothing
+ cs=collect(t); n=length(cs); io=IOBuffer(); i=1   # numbers, the words above and everything that isn't a letter become spaces
+ while i<=n
+  a=i
+  if _isdig(cs[i]); while i<=n && _isdig(cs[i]); i+=1; end; print(io,' ')
+  elseif isletter(cs[i])
+   while i<=n && isletter(cs[i]); i+=1; end
+   w=String(cs[a:i-1]); own=(a==1 || !_wordchar(cs[a-1])) && (i>n || !_wordchar(cs[i]))   # not glued to a digit or «_»
+   print(io,own && w in _PRICE_WORDS ? " " : w)
+  else while i<=n && !isletter(cs[i]); i+=1; end; print(io,' ') end
+ end
+ t=strip(String(take!(io)))
  t in PWYC_PHRASES ? (isempty(nums) ? nothing : parse(Int,nums[1]),true) : nothing
 end
 "«Pris (kr)» as text for an entry price and the pay-what-you-can flag (read back by `_parse_price`)."
@@ -187,10 +254,8 @@ function _image_url(s)
  nothing
 end
 function _video_from_url(s)
- m=match(r"(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^#\s]*&)?v=|embed/|shorts/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})",s)
- isnothing(m) || return JSON.Object{String,Any}("platform"=>"youtube","id"=>String(m[1]))
- m=match(r"vimeo\.com/(?:video/)?([0-9]+)",s)
- isnothing(m) ? nothing : JSON.Object{String,Any}("platform"=>"vimeo","id"=>String(m[1]))
+ v=_video_id(s)
+ isnothing(v) ? nothing : JSON.Object{String,Any}("platform"=>v[1],"id"=>v[2])
 end
 _lookup(d,label)=(k=findfirst(==(label),d); isnothing(k) ? nothing : k)
 "Slug for a type or music label in any language («Kurs», «Class», «clase», «class»), or `nothing`."

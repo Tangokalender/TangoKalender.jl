@@ -41,10 +41,10 @@ struct SearchTerm
  text::String
 end
 function SearchTerm(s::AbstractString)
- m=match(r"^([a-z_$]+):(.*)$",s)
- if !isnothing(m)
-  k=get(_SEARCH_ALIAS,m[1],String(m[1]))
-  k in jsonkeys(Event) && return SearchTerm(k,lowercase(m[2]))
+ i=findfirst(':',s)   # «key:text», the key in lower-case letters (also `_` and `$`, for «$schema»)
+ if !isnothing(i) && i>1 && all(c->'a'<=c<='z' || c=='_' || c=='$',SubString(s,1,prevind(s,i)))
+  key=String(SubString(s,1,prevind(s,i))); k=get(_SEARCH_ALIAS,key,key)
+  k in jsonkeys(Event) && return SearchTerm(k,lowercase(SubString(s,nextind(s,i))))
  end
  SearchTerm(nothing,lowercase(s))
 end

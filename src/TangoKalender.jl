@@ -1,5 +1,6 @@
 module TangoKalender
 using JSON, JSONSchema, Dates, Downloads, StructUtils, Accessors, StyledStrings, TOML
+include("scan.jl")
 include("models.jl")
 include("site.jl")
 include("labels.jl")

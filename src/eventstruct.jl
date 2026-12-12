@@ -181,38 +181,35 @@ _two(n::Integer)=n<10 ? "0$n" : string(n)
 "`s` padded with spaces to `n` columns (`rpad` by text width can't be trimmed)."
 _pad(s::AbstractString,n::Integer)=(io=IOBuffer(); print(io,s); for _ in textwidth(s)+1:n; print(io,' '); end; String(take!(io)))
 "The date at the start of `s` (`YYYY-MM-DD…`), or `nothing`. Parsed by hand, since Dates' string parsing can't be trimmed."
-function _ymd(s::AbstractString)
- m=match(r"^([0-9]{4})-([0-9]{2})-([0-9]{2})",s); isnothing(m) && return nothing
- y=parse(Int,something(m[1])); mo=parse(Int,something(m[2])); d=parse(Int,something(m[3]))
+function _ymd(s0::AbstractString)
+ s=String(s0); _day_at(s,1) || return nothing
+ y=_num(s,1,4); mo=_num(s,6,2); d=_num(s,9,2)
  1<=mo<=12 && 1<=d<=daysinmonth(y,mo) ? Date(y,mo,d) : nothing
 end
-const _ID=r"^[a-z0-9][a-z0-9-]*$"
-const _STAMP=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2}))?$"
-const _DAY=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
 """
     check(e::Event) -> problems
 
-The schema rules for one event, checked on the struct (no JSONSchema, so it compiles trimmed). The app also runs the
+The schema rules for one event, checked on the struct (no JSONSchema and no `Regex`, so it compiles trimmed and to Wasm). The app also runs the
 full `validate_event_tree`.
 """
 function check(e::Event)
  p=String[]; bad(k,v,what)=push!(p,"$k: $(JSON.json(v)) $what")
- occursin(_ID,e.id) || bad("id",e.id,"must be lowercase letters, digits and dashes")
+ _is_id(e.id) || bad("id",e.id,"must be lowercase letters, digits and dashes")
  isempty(e.title) && bad("title",e.title,"must not be empty")
  isempty(e.types) && bad("types",e.types,"needs at least one type")
  for t in e.types; t in TYPE_ORDER || bad("types",t,"is not one of $(join(TYPE_ORDER,", "))"); end
  allunique(e.types) || bad("types",e.types,"has duplicates")
  e.status in (nothing,"scheduled","cancelled") || bad("status",e.status,"must be scheduled, cancelled or null")
- isnothing(e.series) || occursin(_ID,e.series) || bad("series",e.series,"must be lowercase letters, digits and dashes")
- occursin(_STAMP,e.start) && !isnothing(_ymd(e.start)) || bad("start",e.start,"must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS+01:00")
+ isnothing(e.series) || _is_id(e.series) || bad("series",e.series,"must be lowercase letters, digits and dashes")
+ _is_stamp(e.start) && !isnothing(_ymd(e.start)) || bad("start",e.start,"must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS+01:00")
  for (k,v) in (("end",e.end_),("crawl_timestamp",e.crawl_timestamp))
-  isnothing(v) || occursin(_STAMP,v) || bad(k,v,"must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS+01:00")
+  isnothing(v) || _is_stamp(v) || bad(k,v,"must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS+01:00")
  end
  for (k,v) in (("published_date",e.published_date),("first_seen",e.first_seen),("last_verified",e.last_verified))
-  isnothing(v) || occursin(_DAY,v) || bad(k,v,"must be YYYY-MM-DD")
+  isnothing(v) || _is_day(v) || bad(k,v,"must be YYYY-MM-DD")
  end
  for (k,v) in (("flyer_url",e.flyer_url),("link",e.link),("source_url",e.source_url))
-  isnothing(v) || occursin(r"^https?://",v) || bad(k,v,"must start with http:// or https://")
+  isnothing(v) || _is_http(v) || bad(k,v,"must start with http:// or https://")
  end
  for (k,v) in (("price_nok",e.price_nok),("student_price_nok",e.student_price_nok),("class_price_nok",e.class_price_nok))
   isnothing(v) || v>=0 || bad(k,v,"must not be negative")
@@ -230,7 +227,7 @@ function check(e::Event)
  v=e.video
  if !isnothing(v)
   v.platform in ("youtube","vimeo") || bad("video.platform",v.platform,"must be youtube or vimeo")
-  v.platform=="youtube" && !occursin(r"^[A-Za-z0-9_-]{11}$",v.id) && bad("video.id",v.id,"is not a YouTube id")
+  v.platform=="youtube" && !_is_youtube_id(v.id) && bad("video.id",v.id,"is not a YouTube id")
  end
  isnothing(e.confidence) || 0<=e.confidence<=1 || bad("confidence",e.confidence,"must be between 0 and 1")
  p

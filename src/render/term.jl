@@ -91,7 +91,14 @@ function _people(e::Event)
  isnothing(e.music_style) || isempty(e.music_style) || push!(parts,"♪ $(join(_music_label.(e.music_style),", "))")
  join(parts,"   ")
 end
-_host(u)=(m=match(r"^https?://(?:www\.)?([^/?#]+)"i,u); isnothing(m) ? String(u) : String(something(m[1])))
+"The host of a web address, without «www.» («https://www.example.org/x» → «example.org»); the text itself if it isn't one."
+function _host(u)
+ s=String(u); l=lowercase(s); ncodeunits(l)==ncodeunits(s) || return s
+ i=startswith(l,"https://") ? 9 : startswith(l,"http://") ? 8 : 0; i==0 && return s
+ stop(k)=(j=k; while j<=ncodeunits(s) && !(codeunit(s,j) in (UInt8('/'),UInt8('?'),UInt8('#'))); j+=1; end; j)
+ if startswith(SubString(l,i),"www."); j=stop(i+4); j>i+4 && return String(SubString(s,i+4,prevind(s,j))); end
+ j=stop(i); j>i ? String(SubString(s,i,prevind(s,j))) : s
+end
 function _footer(e::Event)
  parts=[e.id]
  isnothing(e.series) || push!(parts,"$(_t("term.series")) $(e.series)")

@@ -55,13 +55,18 @@ function form_fields()
 end
 _path(k::AbstractString)=String.(split(k,'.'))
 _other_lang(e::Event)=something(e.lang,"nb")=="en" ? "nb" : "en"
-"`(h, m)` from «20:15», «20.15», «2015», «915», «20» or «kl. 20:15» (`TIME_RE`); 24:00 only with `allow24`; `nothing` if invalid."
+"`(h, m)` from «20:15», «20.15», «2015», «915», «20» or «kl. 20:15» (`_clock`); 24:00 only with `allow24`; `nothing` if invalid."
 function _form_hm(s::AbstractString; allow24::Bool=false)
- m=match(TIME_RE,s); isnothing(m) && return nothing
- h=parse(Int,something(m[1])); mi=isnothing(m[2]) ? 0 : parse(Int,something(m[2]))
+ t=_clock(s); isnothing(t) && return nothing
+ h,mi=t
  (0<=h<=23 && 0<=mi<=59) || (allow24 && h==24 && mi==0) ? (h,mi) : nothing
 end
-_hm_of(stamp)=(m=match(r"T([0-9]{2}):([0-9]{2})",something(stamp,"")); isnothing(m) ? nothing : (parse(Int,something(m[1])),parse(Int,something(m[2]))))
+"`(h, m)` of the first «THH:MM» in a stamp, or nothing (a date, or no stamp)."
+function _hm_of(stamp)
+ s=String(something(stamp,""))
+ for i in 1:ncodeunits(s); _at(s,i,'T') && _hm_at(s,i+1) && return (_num(s,i+1,2),_num(s,i+4,2)); end
+ nothing
+end
 _stamp_at(d::Date,h::Int,mi::Int)="$(_ymd_str(d))T$(_two(h)):$(_two(mi)):00$(_oslo_offset(d,h))"
 _hm_text(t)="$(_two(t[1])):$(_two(t[2]))"
 """
@@ -141,15 +146,15 @@ function set_field(e::Event, f::FormField, s::AbstractString)
    d=t==(24,0) || t<=t0 ? d0+Day(1) : d0
    return _put(e,Val(:end_),t==(24,0) ? _stamp_at(d,0,0) : _stamp_at(d,t[1],t[2]))
   end
-  m=match(r"^(\S+)(?:\s+(\S+))?$",s); d=isnothing(m) ? nothing : _date(something(m[1]))
+  parts=String[String(x) for x in split(s)]; d=length(parts) in 1:2 ? _date(parts[1]) : nothing   # a date, perhaps with a time
   isnothing(d) && bad("«$s»: skriv TT:MM, ÅÅÅÅ-MM-DD eller ÅÅÅÅ-MM-DD TT:MM.")
-  isnothing(m[2]) && return _put(e,Val(:end_),_ymd_str(d))
-  t=_form_hm(something(m[2])); isnothing(t) && bad("«$(m[2])» er ikke et klokkeslett (TT:MM).")
+  length(parts)==1 && return _put(e,Val(:end_),_ymd_str(d))
+  t=_form_hm(parts[2]); isnothing(t) && bad("«$(parts[2])» er ikke et klokkeslett (TT:MM).")
   return _put(e,Val(:end_),_stamp_at(d,t[1],t[2]))
  elseif k=="video"
   isempty(s) && return set_path(e,["video"],"null")
-  v=_video_from_url(s); isnothing(v) && bad("må være en lenke til YouTube eller Vimeo.")
-  return set_path(e,["video"],JSON.json(v))
+  v=_video_id(s); isnothing(v) && bad("må være en lenke til YouTube eller Vimeo.")
+  return _put(e,Val(:video),Video(platform=v[1],id=v[2]))
  elseif k in ("other_title","other_description","es_title","es_description")
   l=startswith(k,"es_") ? "es" : _other_lang(e); part=endswith(k,"title") ? "title" : "description"
   e=set_path(e,["translations",l,part],isempty(s) ? "null" : JSON.json(s))
@@ -161,7 +166,7 @@ function set_field(e::Event, f::FormField, s::AbstractString)
   return v[2] ? _put(e,Val(:pay_what_you_can),true) : e
  elseif f.kind==:int
   isempty(s) && return set_path(e,_path(k),"null")
-  n=tryparse(Int,replace(s,r"\s|kr\.?$|,-$"=>"")); isnothing(n) && bad("«$s» er ikke et helt tall.")
+  n=tryparse(Int,_spaceless(_chop_suffix(s,("kr.","kr",",-")))); isnothing(n) && bad("«$s» er ikke et helt tall.")
   return set_path(e,_path(k),string(n))
  elseif f.kind==:list
   return set_path(e,_path(k),JSON.json(String[String(strip(x)) for x in split(s,',') if !isempty(strip(x))]))
