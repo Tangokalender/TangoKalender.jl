@@ -44,3 +44,29 @@
   j==i ? s : String(SubString(s,i,prevind(s,j)))
  end
 end
+# `check` (eventstruct.jl) and `_move_stamp` (repeat.jl) without regular expressions. `check` is the package's own
+# source text with its five patterns swapped for the hand-written tests below, so its rules and messages can't drift.
+@eval TangoKalender begin
+ _idchar(c::UInt8)=0x61<=c<=0x7a || 0x30<=c<=0x39
+ _rx_id(s0)=(s=String(s0); n=ncodeunits(s); n>0 && _idchar(codeunit(s,1)) && all(i->_idchar(codeunit(s,i)) || codeunit(s,i)==UInt8('-'),1:n))
+ _rx_day(s0)=(s=String(s0); ncodeunits(s)==10 && _digs(s,1,4) && _at(s,5,'-') && _digs(s,6,2) && _at(s,8,'-') && _digs(s,9,2))
+ function _rx_stamp(s0)
+  s=String(s0); n=ncodeunits(s); n==10 && return _rx_day(s)
+  n>=20 && _rx_day(String(SubString(s,1,10))) && _at(s,11,'T') && _digs(s,12,2) && _at(s,14,':') && _digs(s,15,2) && _at(s,17,':') && _digs(s,18,2) &&
+   (z=_zone(s,20); z>0 && 19+z==n)
+ end
+ _rx_http(s0)=(s=String(s0); startswith(s,"http://") || startswith(s,"https://"))
+ _rx_yt(s0)=(s=String(s0); ncodeunits(s)==11 && all(i->(c=codeunit(s,i); 0x41<=c<=0x5a || 0x61<=c<=0x7a || 0x30<=c<=0x39 || c==UInt8('_') || c==UInt8('-')),1:11))
+ function _move_stamp(s::String, d::Date)
+  (ncodeunits(s)>=19 && _rx_day(String(SubString(s,1,10))) && _at(s,11,'T') && _digs(s,12,2) && _at(s,14,':') && _digs(s,15,2) && _at(s,17,':') && _digs(s,18,2)) || return _ymd_str(d)
+  "$(_ymd_str(d))T$(SubString(s,12,19))$(_oslo_offset(d,_num(s,12,2)))"
+ end
+end
+let src=read(joinpath(pkgdir(TangoKalender),"src","eventstruct.jl"),String)
+ a=findfirst("function check(e::Event)",src); b=findnext("\n p\nend",src,first(a)); body=src[first(a):last(b)]
+ swaps=["occursin(_ID,"=>"_rx_id(","occursin(_STAMP,"=>"_rx_stamp(","occursin(_DAY,"=>"_rx_day(","occursin(r\"^https?://\","=>"_rx_http(",
+        "occursin(r\"^[A-Za-z0-9_-]{11}\$\","=>"_rx_yt("]
+ for s in swaps; occursin(first(s),body) || error("check has changed: no $(first(s))"); end
+ body=replace(body,swaps...); occursin("r\"",body) && error("check has a pattern that is not replaced")
+ Core.eval(TangoKalender,Meta.parse(body))
+end

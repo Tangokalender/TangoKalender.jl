@@ -3,3 +3,5 @@
 julia.mjs
 wt-helper.b64
 Manifest.toml
+demo/
+sample-submission.json

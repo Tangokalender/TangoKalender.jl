@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Legg til arrangement – eksperiment (WebAssembly)</title>
+<style>
+:root{--wine:#872b49;--paper:#f5f1eb;--line:#ddd3ca;--muted:#6e6864;--ink:#211d1c;--card:#fff;--new:#fff1b8;--bad:#a3261a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);font-family:Inter,system-ui,sans-serif;color:var(--ink);line-height:1.5}
+header{padding:22px 20px 26px;color:#fff;background:linear-gradient(135deg,#26151d,#8b2949)}
+header h1{font:500 clamp(1.5rem,4vw,2.2rem) Georgia,serif;margin:0}
+header p{margin:.3em 0 0;color:#f7dce5;max-width:70ch;font-size:.92rem}
+.wrap{max-width:1180px;margin:auto}
+main{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;padding:18px 16px 60px}
+@media(min-width:980px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.side{position:sticky;top:10px;align-self:start;max-height:calc(100vh - 20px);overflow:auto}}
+section,details.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:0 0 12px}
+h2{font:600 1rem system-ui;margin:0 0 10px}
+details.box>summary{cursor:pointer;font-weight:600}
+details.box[open]>summary{margin-bottom:10px}
+label{display:block;font-size:.82rem;font-weight:600;margin:10px 0 3px}
+label small,.hint{font-weight:400;color:var(--muted);font-size:.8rem}
+input[type=text],input[type=date],input[type=time],input[type=number],input[type=url],input[type=search],select,textarea{width:100%;padding:8px 9px;border:1px solid #bfb3a8;border-radius:6px;font:inherit;background:#fff;color:inherit}
+textarea{min-height:76px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--wine);outline-offset:1px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 12px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pills label{margin:0;font-weight:500;font-size:.85rem;border:1px solid #bfb3a8;border-radius:999px;padding:4px 11px;cursor:pointer;background:#fff;user-select:none}
+.pills input{position:absolute;opacity:0;pointer-events:none}
+.pills label:has(input:checked){background:var(--wine);border-color:var(--wine);color:#fff}
+.pills label:has(input:focus-visible){outline:2px solid var(--wine);outline-offset:2px}
+.card{font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;background:#fbf9f6;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.card .sh{color:#9a918b}.card .b{font-weight:700}.card .it{font-style:italic}.card .date{color:var(--wine);font-weight:700}
+.card .chip{background:var(--ink);color:#fff;border-radius:3px}.card .cancelchip{background:var(--bad);color:#fff;font-weight:700;border-radius:3px}
+.card .cancelled{font-weight:700;text-decoration:line-through}.card .new{background:var(--new);font-weight:700;border-radius:2px}
+.card .old{color:#9a918b;text-decoration:line-through}
+.card+.card{margin-top:8px}
+ul.problems{margin:8px 0 0;padding:0;list-style:none}
+ul.problems li{border-left:3px solid var(--bad);background:#fbeceb;padding:5px 9px;margin:4px 0;font-size:.88rem;border-radius:0 5px 5px 0}
+.ok{border-left:3px solid #2f7d4f;background:#e9f5ee;padding:5px 9px;margin:8px 0 0;font-size:.88rem;border-radius:0 5px 5px 0}
+.dates{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.dates span{font-size:.8rem;border-radius:5px;padding:2px 7px;border:1px solid var(--line);background:#fff}
+.dates .new{background:var(--new);border-color:#e4cf6b}.dates .skip{color:#9a918b;text-decoration:line-through}
+button,.btn{font:inherit;font-weight:600;border:1px solid var(--wine);background:var(--wine);color:#fff;border-radius:7px;padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+button.plain{background:#fff;color:var(--wine)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+pre.json{font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;background:#26151d;color:#f3e9ee;border-radius:8px;padding:10px 12px;overflow:auto;max-height:340px;margin:8px 0 0}
+#found{max-height:210px;overflow:auto;margin-top:6px}
+#found button{display:block;width:100%;text-align:left;background:#fff;color:var(--ink);border:0;border-bottom:1px solid var(--line);border-radius:0;font-weight:400;padding:6px 4px;font-size:.88rem}
+#found button:hover{background:var(--paper)}
+.langbar{display:flex;gap:6px;align-items:center;font-size:.82rem;color:var(--muted);margin-bottom:8px}
+.langbar button{padding:2px 9px;font-size:.8rem;background:#fff;color:var(--wine)}
+.langbar button[aria-pressed=true]{background:var(--wine);color:#fff}
+.hidden{display:none!important}
+#fatal{background:#fbeceb;border:1px solid var(--bad);border-radius:8px;padding:12px 14px;margin:16px}
+footer{color:var(--muted);font-size:.8rem;padding:0 16px 30px;max-width:1180px;margin:auto}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>Legg til arrangement <small style="font-size:.5em;opacity:.8">eksperiment</small></h1>
+<p>Kontrollen, forhåndsvisningen og datoene for gjentakelse regnes ut i nettleseren av TangoKalenders egen Julia-kode, kompilert til WebAssembly. Ingenting sendes noe sted før du selv åpner GitHub-skjemaet.</p>
+</div></header>
+<div id="fatal" class="hidden"></div>
+<main class="wrap">
+<div>
+ <section>
+  <h2>Hva vil du gjøre?</h2>
+  <div class="pills" role="radiogroup" aria-label="Hva vil du gjøre?">
+   <label><input type="radio" name="mode" value="new" checked>Nytt arrangement</label>
+   <label><input type="radio" name="mode" value="edit">Rette et som finnes</label>
+  </div>
+  <div id="picker" class="hidden">
+   <label for="q">Finn arrangementet <small id="feednote"></small></label>
+   <input type="search" id="q" placeholder="tittel, sted, arrangør eller dato" autocomplete="off">
+   <div id="found"></div>
+  </div>
+ </section>
+
+ <section>
+  <h2>Arrangementet</h2>
+  <label>Jeg har tekst på</label>
+  <div class="pills">
+   <label><input type="checkbox" id="l-nb" checked>Norsk</label>
+   <label><input type="checkbox" id="l-en">English</label>
+   <label><input type="checkbox" id="l-es">Español</label>
+  </div>
+  <div data-lang="nb"><label for="title-nb">Tittel <small>uten arrangørens navn</small></label><input type="text" id="title-nb"></div>
+  <div data-lang="en" class="hidden"><label for="title-en">Title <small>in English</small></label><input type="text" id="title-en"></div>
+  <div data-lang="es" class="hidden"><label for="title-es">Título <small>en castellano</small></label><input type="text" id="title-es"></div>
+  <label>Type <small>én eller flere</small></label>
+  <div class="pills" id="types"></div>
+  <div class="row">
+   <div><label for="date">Dato</label><input type="date" id="date"></div>
+   <div><label for="start">Starttid</label><input type="time" id="start"></div>
+   <div><label for="end">Sluttid <small>etter midnatt er greit</small></label><input type="time" id="end"></div>
+  </div>
+  <div class="row">
+   <div><label for="venue">Sted</label><input type="text" id="venue"></div>
+   <div><label for="address">Adresse</label><input type="text" id="address"></div>
+  </div>
+  <div class="row">
+   <div><label for="org">Arrangør</label><input type="text" id="org"></div>
+   <div><label for="price">Pris (kr) <small>tom hvis ikke klar</small></label><input type="number" id="price" min="0" step="1" inputmode="numeric"></div>
+  </div>
+  <div data-lang="nb"><label for="desc-nb">Beskrivelse</label><textarea id="desc-nb"></textarea></div>
+  <div data-lang="en" class="hidden"><label for="desc-en">Description <small>in English</small></label><textarea id="desc-en"></textarea></div>
+  <div data-lang="es" class="hidden"><label for="desc-es">Descripción <small>en castellano</small></label><textarea id="desc-es"></textarea></div>
+  <label for="link">Lenke <small>arrangementets egen side, hvis det har en</small></label><input type="url" id="link" placeholder="https://">
+ </section>
+
+ <details class="box" id="more">
+  <summary>Flere opplysninger <span class="hint">DJ, lærere, musikk, studentpris, flere dager …</span></summary>
+  <div class="row">
+   <div><label for="dj">DJ</label><input type="text" id="dj"></div>
+   <div><label for="teachers">Lærere <small>skilt med komma</small></label><input type="text" id="teachers"></div>
+  </div>
+  <label>Musikk <small>bare hvis arrangøren sier det</small></label>
+  <div class="pills" id="music"></div>
+  <div class="row">
+   <div><label for="student">Studentpris (kr)</label><input type="number" id="student" min="0" step="1"></div>
+   <div><label for="class">Kurspris (kr)</label><input type="number" id="class" min="0" step="1"></div>
+  </div>
+  <div class="pills" style="margin-top:10px"><label><input type="checkbox" id="pwyc">Betal det du kan <span class="hint">&nbsp;(prisen er da et forslag)</span></label></div>
+  <div class="row">
+   <div><label for="enddate">Sluttdato <small>bare over flere dager</small></label><input type="date" id="enddate"></div>
+   <div><label for="city">By</label><input type="text" id="city"></div>
+  </div>
+  <label for="flyer">Flyer <small>lenke til bildet</small></label><input type="url" id="flyer" placeholder="https://">
+  <div class="pills" style="margin-top:10px" id="cancelrow"><label><input type="checkbox" id="cancelled">Avlyst</label></div>
+ </details>
+
+ <details class="box" id="rep">
+  <summary>Gjenta på flere datoer <span class="hint" id="repsum"></span></summary>
+  <div class="row">
+   <div><label for="r-unit">Gjentas</label><select id="r-unit"><option value="week">Ukentlig</option><option value="month">Månedlig</option></select></div>
+   <div><label for="r-n">Hver</label><select id="r-n"><option value="1">hver</option><option value="2">annenhver</option><option value="3">hver tredje</option><option value="4">hver fjerde</option></select></div>
+   <div id="r-onbox" class="hidden"><label for="r-on">På</label><select id="r-on"></select></div>
+  </div>
+  <div class="row">
+   <div><label for="r-until">Til og med <small>tom: 6 måneder</small></label><input type="date" id="r-until"></div>
+   <div><label for="r-count">eller antall nye datoer</label><input type="number" id="r-count" min="1" max="200" step="1"></div>
+  </div>
+  <label for="r-except">Unntatt datoer <small>ÅÅÅÅ-MM-DD, skilt med komma</small></label><input type="text" id="r-except" placeholder="2026-12-24, 2026-12-31">
+  <div id="repout"></div>
+ </details>
+</div>
+
+<div class="side">
+ <section>
+  <div class="langbar">Forhåndsvis på
+   <button type="button" data-ui="0" aria-pressed="true">NO</button><button type="button" data-ui="1" aria-pressed="false">EN</button><button type="button" data-ui="2" aria-pressed="false">ES</button>
+   <span id="timing" style="margin-left:auto"></span>
+  </div>
+  <h2 id="cardhead">Forhåndsvisning</h2>
+  <pre class="card" id="card" aria-live="polite"></pre>
+  <div id="problems"></div>
+  <div class="actions">
+   <button type="button" id="send" disabled>Åpne GitHub-skjemaet med dette ↗</button>
+   <button type="button" class="plain" id="copy" disabled>Kopier JSON</button>
+   <span class="hint" id="sendnote"></span>
+  </div>
+  <details style="margin-top:12px"><summary class="hint" style="cursor:pointer">JSON som sendes</summary><pre class="json" id="json"></pre></details>
+ </section>
+</div>
+</main>
+<footer>Modulen er bygget med WasmCodegen.jl fra <code>wasm/form.jl</code> (TangoKalender.jl, gren <code>experimental/wasm-submission-form</code>). Trenger en nettleser med WasmGC: Chrome/Edge 119+, Firefox 120+, Safari 18.2+.</footer>
+
+<script type="module">
+/*__HOST__*/
+// ── the page ────────────────────────────────────────────────────────────────────────────────────────────────────
+const REPO = 'https://github.com/Tangokalender/tangokalender.github.io';
+const FEED = 'https://tango.oslo.no/events.json';
+const MAX_URL = 6000;   // as correction_url: longer links are refused by GitHub or the browser
+// field numbers of wasm/form.jl
+const F = { title: 1, types: 2, status: 3, date: 4, start: 5, end: 6, enddate: 7, venue: 8, address: 9, city: 10, org: 11, dj: 12, teachers: 13, music: 14,
+  price: 15, pwyc: 16, student: 17, class: 18, desc: 19, lang: 20, otitle: 21, odesc: 22, estitle: 23, esdesc: 24, link: 25, flyer: 26, id: 27, series: 28 };
+const R = { unit: 1, n: 2, nth: 3, weekday: 4, until: 5, count: 6, except: 7, taken: 8 };
+const TYPES = [['class', 'Kurs'], ['workshop', 'Workshop'], ['milonga', 'Milonga'], ['practica', 'Practica'], ['festival', 'Festival'], ['marathon', 'Maraton'], ['outdoor', 'Utetango'], ['other', 'Annet']];
+const MUSIC = [['traditional', 'Tradisjonell'], ['alternative', 'Alternativ / neo'], ['live_orchestra', 'Levende orkester']];
+const SAMPLES = [   // invented, for when the calendar's feed can't be fetched
+  { id: 'milonga-pa-lokka-2026-12-18', series: 'milonga-pa-lokka', title: 'Milonga på Løkka', types: ['milonga'], start: '2026-12-18T20:00:00+01:00', end: '2026-12-19T00:30:00+01:00',
+    venue: { name: 'Løkka Dans', address: 'Thorvald Meyers gate 1, 0555 Oslo', city: 'Oslo' }, organizer: 'Løkka Tango', dj: 'Ana', price_nok: 150, description: 'Åpen for alle nivåer.' },
+  { id: 'nybegynnerkurs-2027-01-12', series: 'nybegynnerkurs', title: 'Nybegynnerkurs i tango', types: ['class'], start: '2027-01-12T18:30:00+01:00', end: '2027-01-12T20:00:00+01:00',
+    venue: { name: 'Dansens Hus', address: 'Vulkan 1, 0178 Oslo', city: 'Oslo' }, organizer: 'Tangoskolen', teachers: ['Lærer A', 'Lærer B'], class_price_nok: 1800, lang: 'nb',
+    description: 'Åtte tirsdager. Ingen forkunnskaper.', translations: { en: { title: 'Beginners’ course in tango', description: 'Eight Tuesdays. No experience needed.' } } }];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const enc = new TextEncoder(), dec = new TextDecoder();
+let x, before = null, feed = null, last = null, lastRep = null;
+
+function fatal(msg) { const f = $('fatal'); f.textContent = msg; f.classList.remove('hidden'); }
+const put = (s) => { const b = enc.encode(s ?? ''); x.in_resize(b.length); for (let i = 0; i < b.length; i++) x.in_set(i + 1, b[i]); };
+const get = (n) => { const o = new Uint8Array(n); for (let i = 0; i < n; i++) o[i] = x.out_byte(i + 1); return dec.decode(o); };
+const setField = (f, s) => { put(s); x.set_field(f); };
+const setRepeat = (f, s) => { put(s); x.set_repeat(f); };
+const checked = (box) => [...box.querySelectorAll('input:checked')].map((i) => i.value).join(',');
+const osloToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo' }).format(new Date());
+
+function pills(box, items, name) {
+  box.innerHTML = items.map(([v, l]) => `<label><input type="checkbox" name="${name}" value="${v}">${esc(l)}</label>`).join('');
+}
+function langs() { return { nb: $('l-nb').checked, en: $('l-en').checked, es: $('l-es').checked }; }
+
+// The form's texts into the module, one field at a time; the language boxes decide which texts count.
+function push() {
+  const l = langs(), main = l.nb || !l.en ? 'nb' : 'en', other = main === 'nb' ? 'en' : 'nb';
+  const v = (id) => $(id).value;
+  setField(F.lang, main); setField(F.title, v('title-' + main)); setField(F.desc, v('desc-' + main));
+  setField(F.otitle, l[other] ? v('title-' + other) : ''); setField(F.odesc, l[other] ? v('desc-' + other) : '');
+  setField(F.estitle, l.es ? v('title-es') : ''); setField(F.esdesc, l.es ? v('desc-es') : '');
+  setField(F.types, checked($('types'))); setField(F.music, checked($('music')));
+  for (const k of ['date', 'start', 'end', 'enddate', 'venue', 'address', 'city', 'org', 'dj', 'teachers', 'price', 'student', 'class', 'link', 'flyer']) setField(F[k], v(k));
+  setField(F.pwyc, $('pwyc').checked ? 'ja' : '');
+  setField(F.status, before ? ($('cancelled').checked ? 'cancelled' : (before.status || 'scheduled')) : '');
+  setField(F.id, before ? before.id : ''); setField(F.series, before ? (before.series || '') : '');
+}
+function pushRepeat() {
+  const d = $('date').value, on = $('r-on').value;
+  setRepeat(R.unit, $('r-unit').value); setRepeat(R.n, $('r-n').value);
+  setRepeat(R.nth, $('r-unit').value === 'month' ? on : '0'); setRepeat(R.weekday, d ? String(((new Date(d + 'T12:00').getDay() + 6) % 7) + 1) : '');
+  setRepeat(R.until, $('r-until').value); setRepeat(R.count, $('r-count').value); setRepeat(R.except, $('r-except').value);
+  const series = before && before.series;
+  setRepeat(R.taken, series && feed ? feed.filter((e) => e.series === series).map((e) => e.start.slice(0, 10)).join(',') : '');
+}
+function monthOptions() {   // «samme dato» or «2. torsdag», «siste torsdag», from the form's date
+  const d = $('date').value; if (!d) { $('r-on').innerHTML = '<option value="0">samme dato</option>'; return; }
+  const dt = new Date(d + 'T12:00'), day = dt.getDate(), wd = ['søndag', 'mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag'][dt.getDay()];
+  const nth = Math.ceil(day / 7), isLast = new Date(dt.getFullYear(), dt.getMonth(), day + 7).getMonth() !== dt.getMonth();
+  const keep = $('r-on').value;
+  $('r-on').innerHTML = `<option value="0">den ${day}. hver gang</option><option value="${nth}">${nth}. ${wd}</option>` + (isLast ? `<option value="-1">siste ${wd}</option>` : '');
+  if ([...$('r-on').options].some((o) => o.value === keep)) $('r-on').value = keep;
+}
+
+function update() {
+  if (!x) return;
+  const t0 = performance.now();
+  try {
+    push(); last = JSON.parse(get(x.state()));
+    const rep = $('rep').open && !before;
+    $('r-onbox').classList.toggle('hidden', $('r-unit').value !== 'month');
+    if (rep) { monthOptions(); pushRepeat(); lastRep = JSON.parse(get(x.repeat_state())); } else lastRep = null;
+  } catch (e) { fatal('Modulen stoppet: ' + e); return; }
+  $('timing').textContent = (performance.now() - t0).toFixed(1) + ' ms';
+  $('card').innerHTML = last.card;
+  $('cardhead').textContent = before ? 'Forhåndsvisning – endringer er markert' : 'Forhåndsvisning';
+  const problems = [...last.problems, ...(lastRep ? lastRep.problems.filter((p) => !last.problems.includes(p)) : [])];
+  if (!$('l-nb').checked && !$('l-en').checked) problems.unshift('Tekstspråk: tittel og beskrivelse må finnes på norsk eller engelsk (spansk kan komme i tillegg).');
+  const nothing = before && !last.changed;
+  $('problems').innerHTML = problems.length ? '<ul class="problems">' + problems.map((p) => `<li>${esc(p)}</li>`).join('') + '</ul>' :
+    nothing ? '<p class="hint" style="margin:8px 0 0">Ingen endringer ennå.</p>' : '<p class="ok">Ser bra ut.</p>';
+  let out = '';
+  if (lastRep) {
+    const all = [...lastRep.dates.map((d) => [d, 'new']), ...lastRep.exists.map((d) => [d, 'skip']), ...lastRep.excepted.map((d) => [d, 'skip'])].sort();
+    out = `<p class="hint" style="margin:10px 0 0">${lastRep.dates.length} nye datoer i tillegg til ${esc($('date').value || '–')}` +
+      (lastRep.excepted.length ? `, ${lastRep.excepted.length} unntatt` : '') + (lastRep.exists.length ? `, ${lastRep.exists.length} finnes fra før` : '') + '.</p>' +
+      '<div class="dates">' + all.map(([d, c]) => `<span class="${c}">${d}</span>`).join('') + '</div>' +
+      lastRep.cards.map((c) => `<pre class="card">${c}</pre>`).join('') + (lastRep.dates.length > lastRep.cards.length ? `<p class="hint">… og ${lastRep.dates.length - lastRep.cards.length} til.</p>` : '');
+    $('repsum').textContent = lastRep.dates.length ? `– ${lastRep.dates.length} nye datoer` : '';
+  } else $('repsum').textContent = before ? '– bare for nye arrangementer i dette eksperimentet' : '';
+  $('repout').innerHTML = out;
+  const json = lastRep && lastRep.dates.length ? lastRep.json : last.json;
+  $('json').textContent = json;
+  const ok = !problems.length && !nothing, url = REPO + '/issues/new?template=nytt-arrangement-json.yml&json=' + encodeURIComponent(json);
+  $('send').disabled = !ok; $('copy').disabled = !ok;
+  $('send').dataset.url = url.length <= MAX_URL ? url : REPO + '/issues/new?template=nytt-arrangement-json.yml';
+  $('sendnote').textContent = !ok ? '' : before ? 'Rettelser via JSON støttes ikke av roboten ennå – bare for å se på.' :
+    url.length > MAX_URL ? 'For langt for en lenke: JSON-en kopieres, lim den inn i skjemaet.' : '';
+}
+
+function fill(e) {   // an existing event (stored format) into the form
+  const main = e.lang === 'en' ? 'en' : 'nb', other = main === 'nb' ? 'en' : 'nb', tr = e.translations || {};
+  for (const l of ['nb', 'en', 'es']) { $('title-' + l).value = ''; $('desc-' + l).value = ''; }
+  $('title-' + main).value = e.title || ''; $('desc-' + main).value = e.description || '';
+  for (const l of [other, 'es']) if (tr[l]) { $('title-' + l).value = tr[l].title || ''; $('desc-' + l).value = tr[l].description || ''; }
+  $('l-nb').checked = main === 'nb' || !!tr.nb; $('l-en').checked = main === 'en' || !!tr.en; $('l-es').checked = !!tr.es;
+  for (const i of document.querySelectorAll('input[name=type]')) i.checked = (e.types || []).includes(i.value);
+  for (const i of document.querySelectorAll('input[name=music]')) i.checked = (e.music_style || []).includes(i.value);
+  const s = e.start || '', en = e.end || '';
+  $('date').value = s.slice(0, 10); $('start').value = s.length > 10 ? s.slice(11, 16) : ''; $('end').value = en.length > 10 ? en.slice(11, 16) : '';
+  const nextDay = en && s && new Date(en.slice(0, 10)) - new Date(s.slice(0, 10)) === 864e5 && en.length > 10 && s.length > 10 && en.slice(11, 16) <= s.slice(11, 16);
+  $('enddate').value = en && en.slice(0, 10) !== s.slice(0, 10) && !nextDay ? en.slice(0, 10) : '';
+  const v = e.venue || {};
+  $('venue').value = v.name || ''; $('address').value = v.address || ''; $('city').value = v.city || '';
+  $('org').value = e.organizer || ''; $('dj').value = e.dj || ''; $('teachers').value = (e.teachers || []).join(', ');
+  $('price').value = e.price_nok ?? ''; $('student').value = e.student_price_nok ?? ''; $('class').value = e.class_price_nok ?? '';
+  $('pwyc').checked = e.pay_what_you_can === true; $('link').value = e.link || ''; $('flyer').value = e.flyer_url || '';
+  $('cancelled').checked = e.status === 'cancelled';
+  showLangs();
+}
+function showLangs() { const l = langs(); for (const el of document.querySelectorAll('[data-lang]')) el.classList.toggle('hidden', !l[el.dataset.lang]); }
+function setMode(edit) {
+  $('picker').classList.toggle('hidden', !edit); $('cancelrow').classList.toggle('hidden', !edit);
+  if (!edit) { before = null; x.clear(); put(osloToday()); x.set_today(); fill({}); $('l-nb').checked = true; showLangs(); update(); }
+  else { search(); $('q').focus(); }
+}
+function pick(e) {
+  before = e; x.clear(); put(osloToday()); x.set_today(); fill(e); push(); x.mark_before();
+  if (e.dj || (e.teachers || []).length || e.student_price_nok != null || e.class_price_nok != null || e.flyer_url || (e.music_style || []).length) $('more').open = true;
+  $('rep').open = false; update(); $('title-nb').scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+function search() {
+  const list = feed || SAMPLES, words = $('q').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const text = (e) => [e.title, e.venue && e.venue.name, e.organizer, e.start, e.dj].filter(Boolean).join(' ').toLowerCase();
+  const hits = list.filter((e) => words.every((w) => text(e).includes(w))).slice(0, 40);
+  $('found').innerHTML = hits.map((e, i) => `<button type="button" data-i="${i}">${esc((e.start || '').slice(0, 10))} · ${esc(e.title || '')} <span class="hint">· ${esc((e.venue && e.venue.name) || '')}</span></button>`).join('') || '<p class="hint">Ingen treff.</p>';
+  for (const b of $('found').querySelectorAll('button')) b.onclick = () => pick(hits[+b.dataset.i]);
+}
+
+async function main() {
+  pills($('types'), TYPES, 'type'); pills($('music'), MUSIC, 'music');
+  if (typeof WebAssembly === 'undefined') return fatal('Nettleseren har ikke WebAssembly.');
+  const bytes = Uint8Array.from(atob('__WASM_BASE64__'), (c) => c.charCodeAt(0));
+  try { ({ instance: { exports: x } } = await instantiate(bytes)); }
+  catch (e) { return fatal('Modulen kunne ikke startes i denne nettleseren (trenger WasmGC: Chrome/Edge 119+, Firefox 120+, Safari 18.2+). ' + e); }
+  put(osloToday()); x.set_today();
+  document.querySelector('main').addEventListener('input', (ev) => { if (ev.target.id !== 'q') { showLangs(); update(); } });
+  $('rep').addEventListener('toggle', update);
+  for (const r of document.querySelectorAll('input[name=mode]')) r.addEventListener('change', () => setMode(r.value === 'edit' && r.checked));
+  $('q').addEventListener('input', search);
+  for (const b of document.querySelectorAll('[data-ui]')) b.onclick = () => {
+    x.set_lang(+b.dataset.ui); for (const o of document.querySelectorAll('[data-ui]')) o.setAttribute('aria-pressed', o === b); update(); };
+  $('copy').onclick = async () => { await navigator.clipboard.writeText($('json').textContent); $('sendnote').textContent = 'Kopiert.'; };
+  $('send').onclick = async () => {
+    if (!$('send').dataset.url.includes('&json=')) { try { await navigator.clipboard.writeText($('json').textContent); } catch (e) { /* the user can copy from the box */ } }
+    window.open($('send').dataset.url, '_blank', 'noopener');
+  };
+  update();
+  try {   // the calendar's own feed, for «Rette et som finnes»; without it, two invented events
+    const r = await fetch(FEED); if (!r.ok) throw new Error(r.status);
+    const j = await r.json(); feed = Array.isArray(j) ? j : j.events; $('feednote').textContent = `(${feed.length} kommende fra kalenderen)`;
+  } catch (e) { feed = null; $('feednote').textContent = '(kalenderen kunne ikke hentes – to oppdiktede eksempler)'; }
+  if (!$('picker').classList.contains('hidden')) search();
+}
+main();
+</script>
+</body>
+</html>

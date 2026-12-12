@@ -78,6 +78,23 @@ issue's author) adds «Sendt inn av» to the report, and the report previews the
 `src/render/term.jl`, the terminal card as markdown); several dates show the first card and a table of the fields
 that differ; corrections show the card with insertions and deletions next to the before/after table.
 
+## The demo page
+
+`julia --project=wasm wasm/build.jl` compiles `wasm/form.jl` (573 KB, 78 s) and writes `wasm/demo/index.html`: one
+786 KB file with the module and WasmCodegen's JavaScript host inside, so it opens from disk. A form (language tick
+boxes, folded extra fields, a folded repeat panel), the card, the problems and the JSON; «Rette et som finnes» fills
+the form from the calendar's `events.json` and marks changes in the card. The button opens the JSON issue form with
+the JSON prefilled (for a new event; nothing is sent before that).
+
+- `check`, `card_lines`, `recurrence_dates`, `repeat_event`, `_t` and `event_text` are the package's. `check` is
+  its source text with the five patterns swapped for hand-written tests (`overrides.jl`); `cmp.jl` compares the
+  replacements with the originals on the 206 fixture events and some odd stamps (all equal).
+- Reading the form's texts (`build` in `form.jl`) is written for the demo, since `set_field` needs regular
+  expressions. So there is no capitals rule, no «TDJ» fix and no «2030» for a time here, and messages from `check`
+  are in English.
+- `formtest.mjs` drives the module in Node, `domtest.mjs` runs the page's own script against a stand-in for the DOM.
+  The JSON of a three-date series went through `events_from_json` without errors. **No browser has run the page.**
+
 ## Running it
 
 ```sh
