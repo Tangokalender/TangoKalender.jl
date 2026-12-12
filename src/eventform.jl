@@ -54,6 +54,35 @@ function form_fields()
   F("source","Kilde",:text,"Hvor opplysningene kom fra (nettside, Facebook …)."),
   F("source_url","Kilde-URL",:url,"")]
 end
+# The fields' names and `set_field`'s messages in the three languages. `FormField.label` stays Norwegian (the issue
+# forms and TangoTUI use it); a front end in another language names fields with `field_label`.
+_strings!(
+ "field.title"=>("Tittel","Title","Título"),"field.types"=>("Type","Type","Tipo"),"field.status"=>("Status","Status","Estado"),
+ "field.date"=>("Dato","Date","Fecha"),"field.start_time"=>("Starttid","Start time","Hora de inicio"),"field.end"=>("Slutt","End","Fin"),
+ "field.venue.name"=>("Sted","Venue","Lugar"),"field.venue.address"=>("Adresse","Address","Dirección"),"field.venue.city"=>("By","City","Ciudad"),
+ "field.organizer"=>("Arrangør","Organiser","Organiza"),"field.dj"=>("DJ","DJ","DJ"),"field.teachers"=>("Lærere","Teachers","Profesores"),
+ "field.music_style"=>("Musikk","Music","Música"),"field.price_nok"=>("Pris","Price","Precio"),
+ "field.pay_what_you_can"=>("Betal det du kan","Pay what you can","A la gorra"),
+ "field.student_price_nok"=>("Studentpris","Student price","Precio para estudiantes"),"field.class_price_nok"=>("Kurspris","Class price","Precio de la clase"),
+ "field.description"=>("Beskrivelse","Description","Descripción"),"field.lang"=>("Tekstspråk","Text language","Idioma del texto"),
+ "field.other_title"=>("Tittel (andre språk)","Title (other language)","Título (otro idioma)"),
+ "field.other_description"=>("Beskrivelse (andre språk)","Description (other language)","Descripción (otro idioma)"),
+ "field.es_title"=>("Tittel (spansk)","Title (Spanish)","Título (castellano)"),"field.es_description"=>("Beskrivelse (spansk)","Description (Spanish)","Descripción (castellano)"),
+ "field.link"=>("Lenke","Link","Enlace"),"field.flyer_url"=>("Flyer","Flyer","Flyer"),"field.video"=>("Video","Video","Video"),
+ "field.series"=>("Serie","Series","Serie"),"field.source"=>("Kilde","Source","Fuente"),"field.source_url"=>("Kilde-URL","Source URL","URL de la fuente"),
+ "msg.date"=>("«{1}» er ikke en dato (ÅÅÅÅ-MM-DD).","«{1}» is not a date (YYYY-MM-DD).","«{1}» no es una fecha (AAAA-MM-DD)."),
+ "msg.datefirst"=>("sett «{1}» først.","set «{1}» first.","primero poné «{1}»."),
+ "msg.time"=>("«{1}» er ikke et klokkeslett (TT:MM).","«{1}» is not a time (HH:MM).","«{1}» no es una hora (HH:MM)."),
+ "msg.endalone"=>("et klokkeslett alene krever «{1}» og «{2}»; skriv ellers ÅÅÅÅ-MM-DD TT:MM.","a time on its own needs «{1}» and «{2}»; otherwise write YYYY-MM-DD HH:MM.",
+  "una hora sola necesita «{1}» y «{2}»; si no, escribí AAAA-MM-DD HH:MM."),
+ "msg.end"=>("«{1}»: skriv TT:MM, ÅÅÅÅ-MM-DD eller ÅÅÅÅ-MM-DD TT:MM.","«{1}»: write HH:MM, YYYY-MM-DD or YYYY-MM-DD HH:MM.","«{1}»: escribí HH:MM, AAAA-MM-DD o AAAA-MM-DD HH:MM."),
+ "msg.video"=>("må være en lenke til YouTube eller Vimeo.","must be a link to YouTube or Vimeo.","tiene que ser un enlace de YouTube o Vimeo."),
+ "msg.price"=>("«{1}» er ikke et helt tall. Er inngangen frivillig, velg «{2}»: Ja.","«{1}» is not a whole number. If entry is by contribution, choose «{2}».",
+  "«{1}» no es un número entero. Si la entrada es a voluntad, elegí «{2}»."),
+ "msg.int"=>("«{1}» er ikke et helt tall.","«{1}» is not a whole number.","«{1}» no es un número entero."))
+"The name of field `f` in the current language (Norwegian outside a language scope, the same as `f.label`)."
+field_label(f::FormField)=_t("field."*f.key)
+_label(k::String)=_t("field."*k)
 _path(k::AbstractString)=String.(split(k,'.'))
 _other_lang(e::Event)=something(e.lang,"nb")=="en" ? "nb" : "en"
 "`(h, m)` from «20:15», «20.15», «2015», «915», «20» or «kl. 20:15» (`_clock`); 24:00 only with `allow24`; `nothing` if invalid."
@@ -111,45 +140,46 @@ end
     set_field(e, f, text) -> Event
     set_field(e, f, values::Vector{String}) -> Event   # :choice/:multi
 
-`e` with the field set from the editor's text ("" clears it). Throws `ArgumentError` with a Norwegian message for
+`e` with the field set from the editor's text ("" clears it). Throws `ArgumentError` with a message in the current
+language (Norwegian outside a language scope; `msg.*` and `caps.*` in `_T`) for
 text that can't be read (a date, time, number or video link). Problems that `check` finds are not thrown: the
 editor shows them at the field (`field_problems`), and saving refuses them.
 """
 function set_field(e::Event, f::FormField, text::AbstractString)
  # Written for `juliac --trim` and Wasm: no variable is both reassigned and used in a closure, and fields are set
  # with typed setters (`_put`, `_put_text`), not through `set_path`, whose JSON reading doesn't compile to Wasm.
- k=f.key; label=f.label; raw=String(strip(text))
+ k=f.key; label=field_label(f); raw=String(strip(text))
  s=_form_caps(label,k=="dj" ? first(_strip_dj_prefix(raw)) : raw,k)   # «TDJ Ana» → «Ana»; then the capitals rule
  f.kind in (:choice,:multi) && return set_field(e,f,_choices(f,s))
  if k=="date"
-  d=_date(s); isnothing(d) && _bad(label,"«$s» er ikke en dato (ÅÅÅÅ-MM-DD).")
+  d=_date(s); isnothing(d) && _bad(label,_t("msg.date",s))
   return _move_event(e,d)
  elseif k=="start_time"
-  d=_ymd(e.start); isnothing(d) && _bad(label,"sett «Dato» først.")
+  d=_ymd(e.start); isnothing(d) && _bad(label,_t("msg.datefirst",_label("date")))
   endtext=_end_text(e)
   if isempty(s)
    e1=_put(e,Val(:start),_ymd_str(d))
    return isnothing(_hm_of(e1.end_)) ? e1 : _put(e1,Val(:end_),_ymd(something(e1.end_,""))==d ? nothing : first(something(e1.end_,""),10))
   end
-  t=_form_hm(s); isnothing(t) && _bad(label,"«$s» er ikke et klokkeslett (TT:MM).")
+  t=_form_hm(s); isnothing(t) && _bad(label,_t("msg.time",s))
   e1=_put(e,Val(:start),_stamp_at(d,t[1],t[2]))
-  return isnothing(_form_hm(endtext;allow24=true)) ? e1 : _set_end(e1,"Slutt",endtext)   # «ends 23:00» stays so
+  return isnothing(_form_hm(endtext;allow24=true)) ? e1 : _set_end(e1,_label("end"),endtext)   # «ends 23:00» stays so
  elseif k=="end"
   return _set_end(e,label,s)
  elseif k=="video"
   isempty(s) && return _put(e,Val(:video),nothing)
-  v=_video_id(s); isnothing(v) && _bad(label,"må være en lenke til YouTube eller Vimeo.")
+  v=_video_id(s); isnothing(v) && _bad(label,_t("msg.video"))
   return _put(e,Val(:video),Video(platform=v[1],id=v[2]))
  elseif k in ("other_title","other_description","es_title","es_description")
   return _put_translation(e,startswith(k,"es_") ? "es" : _other_lang(e),endswith(k,"title"),isempty(s) ? nothing : s)
  elseif f.kind==:price
   isempty(s) && return _put(e,Val(:price_nok),nothing)
-  v=_parse_price(s); isnothing(v) && _bad(label,"«$s» er ikke et helt tall. Er inngangen frivillig, velg «Betal det du kan»: Ja.")
+  v=_parse_price(s); isnothing(v) && _bad(label,_t("msg.price",s,_label("pay_what_you_can")))
   e1=_put(e,Val(:price_nok),v[1])          # a number changes the amount only; «betal det du kan, 100» also sets the flag
   return v[2] ? _put(e1,Val(:pay_what_you_can),true) : e1
  elseif f.kind==:int
   isempty(s) && return _put_int(e,k,nothing)
-  n=tryparse(Int,_spaceless(_chop_suffix(s,("kr.","kr",",-")))); isnothing(n) && _bad(label,"«$s» er ikke et helt tall.")
+  n=tryparse(Int,_spaceless(_chop_suffix(s,("kr.","kr",",-")))); isnothing(n) && _bad(label,_t("msg.int",s))
   return _put_int(e,k,n)
  elseif f.kind==:list
   k=="teachers" || throw(ArgumentError("«$label»: no list field «$k»"))
@@ -180,14 +210,14 @@ function _set_end(e::Event, label::String, s::String)
  d0=_ymd(e.start); t0=_hm_of(e.start)
  t=_form_hm(s;allow24=true)
  if !isnothing(t)
-  (isnothing(d0) || isnothing(t0)) && _bad(label,"et klokkeslett alene krever «Dato» og «Starttid»; skriv ellers ÅÅÅÅ-MM-DD TT:MM.")
+  (isnothing(d0) || isnothing(t0)) && _bad(label,_t("msg.endalone",_label("date"),_label("start_time")))
   d=t==(24,0) || t<=t0 ? d0+Day(1) : d0
   return _put(e,Val(:end_),t==(24,0) ? _stamp_at(d,0,0) : _stamp_at(d,t[1],t[2]))
  end
  parts=String[String(x) for x in split(s)]; d=length(parts) in 1:2 ? _date(parts[1]) : nothing   # a date, perhaps with a time
- isnothing(d) && _bad(label,"«$s»: skriv TT:MM, ÅÅÅÅ-MM-DD eller ÅÅÅÅ-MM-DD TT:MM.")
+ isnothing(d) && _bad(label,_t("msg.end",s))
  length(parts)==1 && return _put(e,Val(:end_),_ymd_str(d))
- t2=_form_hm(parts[2]); isnothing(t2) && _bad(label,"«$(parts[2])» er ikke et klokkeslett (TT:MM).")
+ t2=_form_hm(parts[2]); isnothing(t2) && _bad(label,_t("msg.time",parts[2]))
  _put(e,Val(:end_),_stamp_at(d,t2[1],t2[2]))
 end
 "`e` with the text field `k` of the form (a JSON path) set to `v`; a venue is created when it is missing."

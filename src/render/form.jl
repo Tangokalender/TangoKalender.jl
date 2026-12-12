@@ -50,7 +50,20 @@ _strings!(
  "form.failed"=>("Skjemaet kunne ikke startes i denne nettleseren. Bruk GitHub-skjemaet i stedet.","The form could not start in this browser. Use the GitHub form instead.",
   "El formulario no pudo iniciarse en este navegador. Usá el formulario de GitHub."),
  "form.ok"=>("Ser bra ut.","Looks good.","Se ve bien."),
- "form.messages"=>("Meldingene er på norsk.","The messages are in Norwegian for now.","Por ahora los mensajes están en noruego."),
+ "form.msg.missing"=>("«{1}» mangler.","«{1}» is missing.","Falta «{1}»."),"form.msg.type"=>("«{1}»: velg minst én.","«{1}»: choose at least one.","«{1}»: elegí al menos uno."),
+ "form.msg.past"=>("«{1}» ({2}) har allerede vært.","«{1}» ({2}) is in the past.","«{1}» ({2}) ya pasó."),
+ "form.msg.starttime"=>("«{1}» mangler (bare arrangementer over flere dager kan være uten).","«{1}» is missing (only events over several days can do without).",
+  "Falta «{1}» (solo los eventos de varios días pueden no tenerla)."),
+ "form.msg.dj"=>("«DJ» mangler – skriv «TBA» hvis det ikke er bestemt ennå.","«DJ» is missing – write «TBA» if it isn't settled yet.","Falta «DJ»: escribí «TBA» si todavía no está definido."),
+ "form.msg.http"=>("må være en nettadresse som begynner med https:// eller http://.","must be a web address that begins with https:// or http://.",
+  "tiene que ser una dirección web que empiece con https:// o http://."),
+ "form.msg.negative"=>("kan ikke være et negativt tall.","can't be a negative number.","no puede ser un número negativo."),
+ "form.msg.youtube"=>("er ikke en YouTube-lenke.","is not a YouTube link.","no es un enlace de YouTube."),
+ "form.msg.stamp"=>("er ikke en gyldig dato eller tid.","is not a valid date or time.","no es una fecha u hora válida."),
+ "form.msg.empty"=>("mangler.","is missing.","falta."),"form.msg.one"=>("velg minst én.","choose at least one.","elegí al menos uno."),
+ "form.msg.unread"=>("verdien kunne ikke leses.","the value could not be read.","no se pudo leer el valor."),
+ "form.note.kept"=>("Lagret som «{1}».","Stored as «{1}».","Guardado como «{1}»."),
+ "form.note.link"=>("Lagret som «{1}» – sjekk at lenken virker.","Stored as «{1}» – check that the link works.","Guardado como «{1}»: revisá que el enlace funcione."),
  "form.langreq"=>("Tittel og beskrivelse må finnes på norsk eller engelsk (spansk kan komme i tillegg).","Title and description must be in Norwegian or English (Spanish can be added).",
   "El título y la descripción tienen que estar en noruego o inglés (el castellano puede sumarse)."),
  "form.send"=>("Gå videre til GitHub ↗","Continue to GitHub ↗","Seguir a GitHub ↗"),
@@ -108,9 +121,9 @@ function _form_section(github_url=submit_form_url())
  lname=("nb"=>"norsk","en"=>"English","es"=>"español")
  texts(kind,tag)=join(("""<div data-lang="$l"$(l=="nb" ? "" : " class=\"hidden\"")><label for="f-$kind-$l">$(_esc(t(kind=="title" ? "form.title" : "form.desc"))) <small>$n$(kind=="title" && l=="nb" ? " · "*_esc(t("form.title.hint")) : "")</small></label>$(tag=="input" ? "<input type=\"text\" id=\"f-$kind-$l\" lang=\"$l\" autocomplete=\"off\">" : "<textarea id=\"f-$kind-$l\" lang=\"$l\"></textarea>")</div>""" for (l,n) in lname),"")
  cfg=JSON.json(Dict("keys"=>[f.key for f in form_fields()],"base"=>root*FORM_DIR*"/","feed"=>root*"events.json","jsonUrl"=>json_form_url(),"maxUrl"=>MAX_URL,
-  "lang"=>findfirst(==(_lang()),["nb","en","es"])-1,"city"=>site_city(),"wd"=>_dn().wd,
-  "T"=>merge(Dict(k=>t("form."*k) for k in ("idle","loading","failed","ok","messages","langreq","toolong","rep.sameday","rep.nth","rep.last","rep.sum","rep.excepted","rep.more",
-   "template.none","template.note")),Dict("copied"=>t("embed.copied"),"messages"=>_lang()=="nb" ? "" : t("form.messages")))))   # nb: nothing to explain
+  "ui"=>findfirst(==(_lang()),["nb","en","es"])-1,"lang"=>findfirst(==(_lang()),["nb","en","es"])-1,"city"=>site_city(),"wd"=>_dn().wd,
+  "T"=>merge(Dict(k=>t("form."*k) for k in ("idle","loading","failed","ok","langreq","toolong","rep.sameday","rep.nth","rep.last","rep.sum","rep.excepted","rep.more",
+   "template.none","template.note")),Dict("copied"=>t("embed.copied")))))
  """<h2>$(_esc(t("form.h2")))</h2><p class="when">$(_esc(t("form.when")))</p><p>$(_esc(t("form.intro")))</p>
 <noscript><p><b>$(_esc(t("form.noscript")))</b> <a href="$(_esc(github_url))">$(_esc(t("form.github.link")))</a></p></noscript>
 <div class="tkf" id="f-form"><div>
@@ -176,7 +189,7 @@ function load(){
  $('card').innerHTML='<span class="sh">'+esc(T.loading)+'</span>';
  loading=import(new URL(C.base+'julia.mjs',location.href).href).then(function(m){
   return fetch(C.base+'skjema.wasm').then(function(r){if(!r.ok)throw new Error(r.status);return r.arrayBuffer()}).then(function(b){return m.instantiate(b)})
- }).then(function(r){x=r.instance.exports;put(osloToday());x.set_today();put(C.city);x.set_city();x.set_lang(C.lang);update()})   // the first update, when it is there
+ }).then(function(r){x=r.instance.exports;put(osloToday());x.set_today();put(C.city);x.set_city();x.set_ui_lang(C.ui);x.set_lang(C.lang);update()})   // the first update, when it is there
  .catch(function(e){x=null;$('card').innerHTML='<span class="sh">'+esc(T.failed)+'</span>';if(window.console)console.error(e)});
  return loading;
 }
@@ -235,8 +248,7 @@ function update(){
  $('card').innerHTML=last.card;
  var problems=last.problems.concat(lastRep?lastRep.problems.filter(function(p){return last.problems.indexOf(p)<0}):[]);
  if(!l.nb&&!l.en)problems.unshift(T.langreq);
- $('problems').innerHTML=(tplNote?'<p class="tkf-note">'+esc(tplNote)+'</p>':'')+(problems.length?'<ul class="tkf-problems">'+problems.map(function(p){return'<li>'+esc(p)+'</li>'}).join('')+'</ul>'+
-  (T.messages?'<p class="hint">'+esc(T.messages)+'</p>':''):'<p class="tkf-ok">'+esc(T.ok)+'</p>');
+ $('problems').innerHTML=(tplNote?'<p class="tkf-note">'+esc(tplNote)+'</p>':'')+(problems.length?'<ul class="tkf-problems">'+problems.map(function(p){return'<li>'+esc(p)+'</li>'}).join('')+'</ul>':'<p class="tkf-ok">'+esc(T.ok)+'</p>');
  var out='';
  if(lastRep){
   var all=lastRep.dates.map(function(d){return[d,'new']}).concat(lastRep.exists.concat(lastRep.excepted).map(function(d){return[d,'skip']})).sort();

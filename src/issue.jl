@@ -92,11 +92,18 @@ function _caps_problem(label::AbstractString, text::AbstractString; kind::Symbol
   allcaps || !_word_ok(w) || (shouting && all(isuppercase,w) && length(w)>3) ? fix(w) : w
  end
  sug=_map_words(respell,text)
- why=shouting ? "har for mange store bokstaver" : "blander store og små bokstaver uvanlig ($(join(("«$w»" for w in first(odd,3)),", ")))"
- long ? "«$label» $why. Skriv vanlig tekst; korte ord som ESA er greit." :
-  kind===:name ? "«$label» $why. Skriv for eksempel «$(strip(sug))»." :
-  "«$label» $why. Skriv for eksempel «$(strip(sug))» – korte ord som ESA er greit."
+ why=shouting ? _t("caps.shouting") : _t("caps.odd",join(String["«$w»" for w in first(odd,3)],", "))
+ long ? _t("caps.text",label,why) : _t(kind===:name ? "caps.name" : "caps.title",label,why,String(strip(sug)))
 end
+# In the current language: Norwegian for the robot's answers (no language scope), the page's language in the form on the site.
+_strings!(
+ "caps.shouting"=>("har for mange store bokstaver","has too many capital letters","tiene demasiadas mayúsculas"),
+ "caps.odd"=>("blander store og små bokstaver uvanlig ({1})","mixes capitals and small letters in an unusual way ({1})","mezcla mayúsculas y minúsculas de forma inusual ({1})"),
+ "caps.text"=>("«{1}» {2}. Skriv vanlig tekst; korte ord som ESA er greit.","«{1}» {2}. Write ordinary text; short words like ESA are fine.",
+  "«{1}» {2}. Escribí texto normal; las palabras cortas como ESA están bien."),
+ "caps.name"=>("«{1}» {2}. Skriv for eksempel «{3}».","«{1}» {2}. Write, for example, «{3}».","«{1}» {2}. Escribí, por ejemplo, «{3}»."),
+ "caps.title"=>("«{1}» {2}. Skriv for eksempel «{3}» – korte ord som ESA er greit.","«{1}» {2}. Write, for example, «{3}» – short words like ESA are fine.",
+  "«{1}» {2}. Escribí, por ejemplo, «{3}»: las palabras cortas como ESA están bien."))
 "`text` without links, @handles and #tags, which the capitals rule doesn't count."
 function _plain_words(text::AbstractString)
  cs=collect(text); n=length(cs); io=IOBuffer(); i=1

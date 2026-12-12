@@ -1773,8 +1773,9 @@ include("scan_tests.jl")
  for l in TK.LANGS
   h=TK.legg_til_html(;lang=l); @test occursin("id=\"f-form\"",h) && occursin("var TKF=",h) && occursin(TK.submit_form_url(),h)   # the form, and the GitHub form as the way out
   cfg=JSON.parse(match(r"var TKF=(\{.*?\});\n",h)[1])
+  @test cfg["city"]==TK.site_city() && length(cfg["wd"])==7
   @test cfg["keys"]==[f.key for f in TK.form_fields()] && cfg["jsonUrl"]==TK.json_form_url() && cfg["lang"]==findfirst(==(l),TK.LANGS)-1
-  @test cfg["base"]==(l=="nb" ? "" : "../")*"skjema/" && all(!isempty,values(filter(p->p.first!="messages",cfg["T"])))
+  @test cfg["base"]==(l=="nb" ? "" : "../")*"skjema/" && all(!isempty,values(cfg["T"])) && cfg["ui"]==cfg["lang"]
  end
  mktempdir() do d
   TK.write_site(d,load_events(TREE);today=T)
@@ -1803,7 +1804,10 @@ include("scan_tests.jl")
     @test any(n->n==["f-link","Lagret som «https://x.no/m» – sjekk at lenken virker."],r["notes"])
     _,ev2=TK.events_from_json(r["json"];today=T) |> x->(x[2],x[1]); @test length(ev2)==3        # and the robot takes what the page sends
     code,out=run_("es/"*TK.ADD_PAGE,Dict("values"=>Dict("title-nb"=>"Milonga")))
-    r=JSON.parse(out); @test code==0 && r["fetched"]==["../skjema/skjema.wasm"] && r["sendDisabled"] && "«Dato» mangler." in r["problems"] && occursin("Precio no indicado",r["card"])
+    r=JSON.parse(out); @test code==0 && r["fetched"]==["../skjema/skjema.wasm"] && r["sendDisabled"] && "Falta «Fecha»." in r["problems"] && "«Tipo»: elegí al menos uno." in r["problems"] && occursin("Precio no indicado",r["card"])
+    code,out=run_("en/"*TK.ADD_PAGE,Dict("values"=>merge(values,Dict("title-nb"=>"TaNgo MiLonga","start"=>"8 pm","link"=>"x.no/m")),"types"=>["milonga"]))
+    r=JSON.parse(out); @test any(startswith("«Title» mixes capitals"),r["problems"]) && "«Start time»: «8 pm» is not a time (HH:MM)." in r["problems"]
+    @test any(n->n==["f-link","Stored as «https://x.no/m» – check that the link works."],r["notes"]) && occursin("Friday 15 Jan",r["card"])
    end
   end
  end

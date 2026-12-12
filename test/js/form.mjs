@@ -1,7 +1,7 @@
 // Runs the form script of a built legg-til.html with the real module (skjema/skjema.wasm) against a small stand-in
 // for the DOM:   node form.mjs SITE_DIR PAGE '{"values":{"title-nb":"…",…},"checks":["l-en"],"types":["milonga"],"open":["rep"]}'
 // Prints {loadedBefore, fetched, card, problems, notes, json, repeat, sendUrl, sendDisabled} as JSON. Needs a Node
-// that runs WasmGC modules with exception handling (24+); exits 3 when the module can't start.
+// that runs WasmGC modules with exception handling (24+); exits 3 when this Node can't run the module, 1 when the page's script fails.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -37,6 +37,10 @@ globalThis.fetch = async (u) => {
   fetched.push(u); const f = path.resolve(site, path.dirname(page), u);
   return { ok: fs.existsSync(f), status: 200, arrayBuffer: async () => fs.readFileSync(f), json: async () => JSON.parse(fs.readFileSync(f, 'utf8')) };
 };
+try {   // can this Node run the module at all? If not, that is not the page's fault: exit 3
+  const host = await import(pathToFileURL(path.resolve(site, 'skjema', 'julia.mjs')).href);
+  await host.instantiate(fs.readFileSync(path.resolve(site, 'skjema', 'skjema.wasm')));
+} catch (e) { console.error('this Node cannot run the module: ' + e); process.exit(3); }
 (0, eval)(script);
 const form = el('f-form'), loadedBefore = fetched.length;   // nothing may be fetched before the form is touched
 for (const [k, v] of Object.entries(scenario.values || {})) el('f-' + k).value = v;
@@ -46,7 +50,7 @@ for (const t of scenario.types || []) el('f-types').kids.find((k) => k.value ===
 for (const k of scenario.open || []) el('f-' + k).open = true;
 form.listeners.input({ target: { id: 'f-' + (scenario.typing || 'venue') } });
 for (let i = 0; i < 200 && !el('f-json').textContent && !/tkf-problems/.test(el('f-problems').innerHTML); i++) await new Promise((r) => setTimeout(r, 50));
-if (!el('f-json').textContent) { console.error('the module did not start: ' + el('f-card').innerHTML); process.exit(3); }
+if (!el('f-json').textContent) { console.error('the form did not answer: ' + el('f-card').innerHTML); process.exit(1); }
 if (!el('f-send').disabled) el('f-send').onclick();
 const strip = (h) => h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 console.log(JSON.stringify({ loadedBefore, fetched, card: strip(el('f-card').innerHTML), problems: [...el('f-problems').innerHTML.matchAll(/<li>(.*?)<\/li>/g)].map((m) => strip(m[1])),

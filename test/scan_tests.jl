@@ -92,6 +92,13 @@ differing(new,old,inputs)=first([(x,outcome(new,x),outcome(old,x)) for x in inpu
   f.key in ("date","title") || f.kind in (:choice,:multi) || @test isempty(TK.field_text(TK.set_field(e1,f,""),f))
  end
  @test TK.set_field(e0,TK._field("link"),"aftenposten.no/side").link=="https://aftenposten.no/side"   # as in the forms
+ # field names and messages: Norwegian without a language scope (the robot, TangoTUI), the page's language in one
+ @test all(f->TK.field_label(f)==f.label,TK.form_fields())
+ msg(l,k,v)=TK._with_lang(()->try TK.set_field(e0,TK._field(k),v); "" catch err; err.msg end,l)
+ @test msg("nb","date","31.02.2027")=="«Dato»: «31.02.2027» er ikke en dato (ÅÅÅÅ-MM-DD)." && msg("en","date","31.02.2027")=="«Date»: «31.02.2027» is not a date (YYYY-MM-DD)."
+ @test msg("es","start_time","8 pm")=="«Hora de inicio»: «8 pm» no es una hora (HH:MM)." && msg("en","price_nok","free")=="«Price»: «free» is not a whole number. If entry is by contribution, choose «Pay what you can»."
+ @test msg("en","title","TaNgo MiLonga")=="«Title» mixes capitals and small letters in an unusual way («TaNgo», «MiLonga»). Write, for example, «Tango Milonga» – short words like ESA are fine."
+ @test startswith(msg("es","description","SE INSTAGRAM FOR MER INFO OM kVELDEN!"),"«Descripción» tiene demasiadas mayúsculas.")
  # on purpose stricter than `$` in the old patterns, which let a line break through at the end
  @test !isempty(TK.check(ev("id","milonga\n"))) && !isempty(TK.check(ev("first_seen","2026-10-01\n"))) && !isempty(TK.check(ev("start","2026-10-01\n")))
 end

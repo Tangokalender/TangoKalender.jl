@@ -36,12 +36,12 @@ function set_field(i::Int32)::Int32
   f=FIELDS[i]; typed=_req(); EV[]=TK.set_field(EV[],f,typed); ERR[i]=""
   if f.kind in (:text,:longtext,:url)   # tell the sender what was tidied: capitals, «TDJ Ana», https:// in front of «x.no»
    kept=_kept(EV[],f.key)
-   NOTE[i]=kept==typed ? "" : f.kind===:url ? "Lagret som «$kept» – sjekk at lenken virker." : "Lagret som «$kept»."
+   NOTE[i]=kept==typed ? "" : TK._t(f.kind===:url ? "form.note.link" : "form.note.kept",kept)
   end
   Int32(0)
  catch err
   err isa ArgumentError || rethrow()
-  m=err.msg; ERR[i]=m isa String ? m : "«$(FIELDS[i].label)»: verdien kunne ikke leses."; Int32(1)
+  m=err.msg; ERR[i]=m isa String ? m : "«$(TK.field_label(FIELDS[i]))»: $(TK._t("form.msg.unread"))"; Int32(1)
  end
 end
 "The text the event holds for form field `k` (the text fields; `field_text` reads through JSON and doesn't compile to Wasm yet)."
@@ -54,17 +54,17 @@ function _kept(e::TK.Event, k::String)
  something(x,"")
 end
 """
-A `check` message («link: "x" must start with …», English, by JSON key) as the page says it: the field's Norwegian
-label and a plain sentence. Unknown messages keep their English text after the label.
+A `check` message («link: "x" must start with …», English, by JSON key) as the page says it: the field's name and
+a plain sentence in the page's language. Unknown messages keep their English text after the label.
 """
 function _nb(m::String)
  i=findfirst(':',m); isnothing(i) && return m
  key=String(SubString(m,1,prevind(m,i))); label=key
- for f in FIELDS; (f.key==key || key in f.checks) && (label=f.label; break); end
- why=endswith(m,"must not be empty") ? "mangler." : endswith(m,"needs at least one type") ? "velg minst én." :
-  endswith(m,"must start with http:// or https://") ? "må være en nettadresse som begynner med https:// eller http://." :
-  endswith(m,"must not be negative") ? "kan ikke være et negativt tall." : endswith(m,"is not a YouTube id") ? "er ikke en YouTube-lenke." :
-  occursin("must be YYYY-MM-DD",m) ? "er ikke en gyldig dato eller tid." : String(strip(SubString(m,nextind(m,i))))
+ for f in FIELDS; (f.key==key || key in f.checks) && (label=TK.field_label(f); break); end
+ why=endswith(m,"must not be empty") ? TK._t("form.msg.empty") : endswith(m,"needs at least one type") ? TK._t("form.msg.one") :
+  endswith(m,"must start with http:// or https://") ? TK._t("form.msg.http") :
+  endswith(m,"must not be negative") ? TK._t("form.msg.negative") : endswith(m,"is not a YouTube id") ? TK._t("form.msg.youtube") :
+  occursin("must be YYYY-MM-DD",m) ? TK._t("form.msg.stamp") : String(strip(SubString(m,nextind(m,i))))
  "«$label»: $why"
 end
 "The id of the stored event being corrected (a new event gets its id from its title and date)."
@@ -77,8 +77,18 @@ clear()::Int32=(begin_form(); fill!(REP,""); BEFORE[]=nothing; Int32(0))
 set_today()::Int32=(d=TK._ymd(_req()); isnothing(d) || (TODAY[]=d); Int32(0))
 "The site's city, from the request (for interface texts that name it)."
 set_city()::Int32=(TK.WASM_CITY[]=_req(); Int32(0))
-"The interface language: 0 nb, 1 en, 2 es."
-set_lang(l::Int32)::Int32=(TK.WASM_LANG[]=l==1 ? "en" : l==2 ? "es" : "nb"; l)
+_langname(l::Int32)=l==1 ? "en" : l==2 ? "es" : "nb"
+"The page's language (0 nb, 1 en, 2 es): messages and field names come in it."
+set_ui_lang(l::Int32)::Int32=(TK.WASM_LANG[]=_langname(l); l)
+"The preview's language, which the visitor can switch: the cards are drawn in it."
+set_lang(l::Int32)::Int32=(PREVIEW[]=_langname(l); l)
+const PREVIEW=Ref("nb")
+"The card of `e` as HTML in the preview's language, with what differs from `before` marked."
+function _card(e::TK.Event, before::Union{Nothing,TK.Event})
+ ui=TK.WASM_LANG[]; TK.WASM_LANG[]=PREVIEW[]
+ h=_html(TK.card_lines(_view(e);before=_view(before),width=64)); TK.WASM_LANG[]=ui; h
+end
+_label(k::String)=TK._t("field."*k)
 
 _list(s::String)=String[String(strip(x)) for x in split(s,',') if !isempty(strip(x))]
 "The event the form describes (with its id), and what is wrong with the input (Norwegian, naming the field)."
@@ -90,15 +100,16 @@ function build()
   k=="date" && (baddate=true); k=="start_time" && (badstart=true)
  end
  d=TK._ymd(e.start)
- isempty(e.title) && !any(startswith("«Tittel»"),p) && push!(p,"«Tittel» mangler.")
- isempty(e.types) && push!(p,"«Type»: velg minst én.")
- isnothing(d) && !baddate && push!(p,"«Dato» mangler.")
- !isnothing(d) && isnothing(BEFORE[]) && d<TODAY[] && push!(p,"«Dato» ($(TK._ymd_str(d))) har allerede vært.")   # as the robot answers
+ miss(k)=push!(p,TK._t("form.msg.missing",_label(k)))
+ isempty(e.title) && isempty(ERR[findfirst(f->f.key=="title",FIELDS)]) && miss("title")
+ isempty(e.types) && push!(p,TK._t("form.msg.type",_label("types")))
+ isnothing(d) && !baddate && miss("date")
+ !isnothing(d) && isnothing(BEFORE[]) && d<TODAY[] && push!(p,TK._t("form.msg.past",_label("date"),TK._ymd_str(d)))   # as the robot answers
  !isnothing(d) && isnothing(TK._hm_of(e.start)) && isnothing(e.end_) && !badstart &&
-  push!(p,"«Starttid» mangler (bare arrangementer over flere dager kan være uten).")
- (isnothing(e.venue) || isnothing(e.venue.name)) && push!(p,"«Sted» mangler."); isnothing(e.organizer) && push!(p,"«Arrangør» mangler.")
+  push!(p,TK._t("form.msg.starttime",_label("start_time")))
+ (isnothing(e.venue) || isnothing(e.venue.name)) && miss("venue.name"); isnothing(e.organizer) && miss("organizer")
  # a new milonga names its DJ; «TBA» is fine when it isn't settled and is stored as written (decided 2026-12-12: enforced in this form only for now, perhaps in the intake later; stored events are not held to it)
- isnothing(BEFORE[]) && "milonga" in e.types && isnothing(e.dj) && push!(p,"«DJ» mangler – skriv «TBA» hvis det ikke er bestemt ennå.")
+ isnothing(BEFORE[]) && "milonga" in e.types && isnothing(e.dj) && push!(p,TK._t("form.msg.dj"))
  isempty(e.id) && !isnothing(d) && (e=TK._put(e,Val(:id),TK.form_id(e)))
  (e,p)
 end
@@ -141,7 +152,7 @@ function state()::Int32
  print(io,"{\"problems\":"); _strings(io,p)
  notes=String[]; for (i,m) in enumerate(NOTE); isempty(m) || push!(notes,FIELDS[i].key,m); end   # key, note, key, note …
  print(io,",\"notes\":"); _strings(io,notes)
- print(io,",\"card\":",JSON.json(_html(TK.card_lines(_view(e);before=_view(b),width=64))))
+ print(io,",\"card\":",JSON.json(_card(e,b)))
  print(io,",\"changed\":",isnothing(b) || _json(b)!=_json(e) ? "true" : "false",",\"json\":",JSON.json(_json(e)),"}")
  _out(String(take!(io)))
 end
@@ -149,7 +160,7 @@ end
 "Dates «2026-12-24, 2027-01-01» as one-day ranges; unreadable ones are reported."
 function _days(s::String,p::Vector{String})
  out=Date[]
- for x in _list(s); d=TK._ymd(x); isnothing(d) || ncodeunits(x)!=10 ? push!(p,"«$x» er ikke en dato") : push!(out,d); end
+ for x in _list(s); d=TK._ymd(x); isnothing(d) || ncodeunits(x)!=10 ? push!(p,TK._t("msg.date",x)) : push!(out,d); end
  out
 end
 """
@@ -173,7 +184,7 @@ function repeat_state()::Int32
    e=TK.repeat_event(t,d;series,today=TODAY[])
    e=TK._put(e,Val(:status),t.status); e=TK._put(e,Val(:first_seen),nothing)   # the robot sets these on arrival
    for m in TK.check(e); push!(p,"$(TK._ymd_str(d)): $(_nb(m))"); end
-   push!(new,TK._ymd_str(d)); push!(texts,_json(e)); length(cards)<3 && push!(cards,_html(TK.card_lines(_view(e);before=_view(t),width=64)))
+   push!(new,TK._ymd_str(d)); push!(texts,_json(e)); length(cards)<3 && push!(cards,_card(e,t))
   end
  end
  print(io,"{\"dates\":"); _strings(io,new); print(io,",\"exists\":"); _strings(io,exists)
@@ -183,4 +194,4 @@ function repeat_state()::Int32
 end
 
 const ENTRIES=[(in_resize,(Int32,)),(in_set,(Int32,Int32)),(out_byte,(Int32,)),(begin_form,()),(set_field,(Int32,)),(set_id,()),(set_repeat,(Int32,)),(clear,()),
- (set_today,()),(set_city,()),(set_lang,(Int32,)),(mark_before,()),(state,()),(repeat_state,())]
+ (set_today,()),(set_city,()),(set_ui_lang,(Int32,)),(set_lang,(Int32,)),(mark_before,()),(state,()),(repeat_state,())]
