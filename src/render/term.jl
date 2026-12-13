@@ -5,7 +5,8 @@
 # Colour is used only when the output stream supports it.
 "A piece of text and its face: `:default`, `:bold`, `:italic`, `:shadow` or one of `TERM_FACES`."
 const Seg=Tuple{String,Symbol}
-"Our StyledStrings faces, registered in `__init__`; `_sgr` has the same styles as ANSI codes."
+"Our StyledStrings faces, registered by `styled_text` on first use (not in `__init__`: `addface!` doesn't trim since
+Julia 1.13.5, and the trimmed `tangoedit` never uses them); `_sgr` has the same styles as ANSI codes."
 const TERM_FACES=(
  tangokalender_date=StyledStrings.Face(foreground=:magenta,weight=:bold),
  tangokalender_chip=StyledStrings.Face(inverse=true),
@@ -21,6 +22,7 @@ function _sgr(f::Symbol)
 end
 "Lines of segments as a StyledStrings `AnnotatedString`."
 function styled_text(lines::Vector{Vector{Seg}})
+ _register_term_faces()   # a no-op once they exist
  out=Base.AnnotatedString{String}[]
  for (i,l) in enumerate(lines)
   for (t,f) in l; push!(out,f===:default ? Base.AnnotatedString(t) : styled"{$f:$t}"); end

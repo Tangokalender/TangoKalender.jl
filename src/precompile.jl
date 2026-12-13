@@ -11,7 +11,6 @@ using PrecompileTools: @setup_workload, @compile_workload
  ### Beskrivelse\n\nKurs, så practica.\n\n### Samtykke\n\n- [X] Personer som er nevnt har godtatt å bli oppført.
  """
  @compile_workload begin
-  _register_term_faces()   # __init__ hasn't run yet
   mktempdir() do d
    root=joinpath(d,"events"); body=joinpath(d,"issue.md"); write(body,form)
    v=joinpath(d,"venues.json")   # absent: no maps, and the repo's venues.json is never read
