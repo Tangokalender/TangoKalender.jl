@@ -118,15 +118,20 @@ end
 mark_before()::Int32=(BEFORE[]=first(build()); Int32(0))
 
 _face(f::Symbol)=f===:default ? "" : f===:shadow ? "sh" : f===:bold ? "b" : f===:italic ? "it" : String(f)[15:end]   # tangokalender_new → new
-"Card lines as HTML: a `<span class>` per face."
+"The class of a card line by its frame piece: the page draws the frame with CSS borders, so it stays unbroken whatever the line height and when a long line wraps."
+_frame(t::String)=t=="╭─ " ? "ft" : t=="│  " ? "fm" : t=="╰─ " ? "fb" : ""
+"Card lines as HTML: a block `<span class>` per line (its frame piece as the class), a `<span class>` per face."
 function _html(lines::Vector{Vector{TK.Seg}})
  io=IOBuffer()
  for l in lines
-  for (t,f) in l
+  c=isempty(l) ? "" : _frame(first(l)[1])
+  print(io,"<span class=\"ln",isempty(c) ? "" : " ",c,"\">")
+  for (i,(t,f)) in enumerate(l)
+   i==1 && !isempty(c) && continue
    x=replace(t,"&"=>"&amp;","<"=>"&lt;",">"=>"&gt;"); g=_face(f)
    isempty(g) ? print(io,x) : print(io,"<span class=\"",g,"\">",x,"</span>")
   end
-  print(io,'\n')
+  print(io,"</span>")
  end
  String(take!(io))
 end

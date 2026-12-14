@@ -116,6 +116,11 @@ const _FORM_CSS=""".tkf{display:grid;grid-template-columns:minmax(0,1fr);gap:14p
 .tkf-card .chip{background:#211d1c;color:#fff;border-radius:3px}.tkf-card .cancelchip{background:#a3261a;color:#fff;font-weight:700;border-radius:3px}
 .tkf-card .cancelled{font-weight:700;text-decoration:line-through}.tkf-card .new{background:#fff1b8;font-weight:700;border-radius:2px}.tkf-card .old{color:#9a918b;text-decoration:line-through}
 .tkf-card+.tkf-card{margin-top:8px}
+.tkf-card .ln{display:block;position:relative;padding-left:3ch;min-height:1.55em}
+.tkf-card .ln::before{content:"";position:absolute;left:.5ch;width:1.4ch;border:0 solid #c9c0b9}
+.tkf-card .fm::before{top:0;bottom:0;border-left-width:1px}
+.tkf-card .ft::before{top:.78em;bottom:0;border-left-width:1px;border-top-width:1px;border-top-left-radius:5px}
+.tkf-card .fb::before{top:0;height:.78em;border-left-width:1px;border-bottom-width:1px;border-bottom-left-radius:5px}
 .tkf-problems{margin:8px 0 0;padding:0;list-style:none}.tkf-problems li{border-left:3px solid #a3261a;background:#fbeceb;padding:5px 9px;margin:4px 0;font-size:.88rem;border-radius:0 5px 5px 0}
 .tkf-ok{border-left:3px solid #2f7d4f;background:#e9f5ee;padding:5px 9px;margin:8px 0 0;font-size:.88rem;border-radius:0 5px 5px 0}
 .tkf-note{font-size:.8rem;color:#6b4e00;background:#fff1b8;border-radius:5px;padding:3px 8px;margin:4px 0 0}
