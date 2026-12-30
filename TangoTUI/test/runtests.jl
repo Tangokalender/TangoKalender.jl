@@ -44,7 +44,7 @@ to!(m,key)=(m.cursor=findfirst(f->f.key==key,m.fields); m)
   keys!(to!(m,"status"),:enter,:down,:enter)
   @test m.event.status=="cancelled" && has(m,"AVLYST")
   # a value that can't be read stays open with a Norwegian message
-  keys!(to!(m,"price_nok"),:enter,"gratis",:enter)
+  keys!(to!(m,"price_nok"),:enter,"billig",:enter)
   @test m.mode===:text && occursin("ikke et helt tall",m.message)
   keys!(m,:escape); @test m.mode===:browse && isnothing(m.event.price_nok)
   keys!(m,:enter,"250",:enter); @test m.event.price_nok==250
