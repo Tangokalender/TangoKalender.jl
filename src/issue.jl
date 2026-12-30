@@ -226,16 +226,20 @@ const _PRICE_WORDS=("forslag","foreslatt","anbefalt","veiledende","suggested","s
 "Pay-what-you-can wordings accepted in «Pris (kr)», in lower case without accents (Norwegian, English, Spanish)."
 const PWYC_PHRASES=Set(["betal det du kan","betal hva du kan","betal det du vil","betal hva du vil","frivillig bidrag","frivillig betaling",
  "donasjon","pay what you can","pay what you want","pay as you wish","donation","by donation","pwyc","a la gorra","gorra","a voluntad"])
+"Free-entry wordings accepted in «Pris (kr)», in lower case without accents (Norwegian, English, Spanish): price 0."
+const FREE_PHRASES=Set(["gratis","gratis inngang","fri inngang","free","free entry","free entrance","free admission","entrada gratis","entrada libre"])
 """
     _parse_price(s) -> (price, pay_what_you_can) or nothing
 
-The «Pris (kr)» field: «150» or «150 kr» → `(150, false)`; «Betal det du kan» (or «pay what you can», «a la gorra»
-…) → `(nothing, true)`; with a suggested amount, «betal det du kan, forslag 100» → `(100, true)`.
+The «Pris (kr)» field: «150» or «150 kr» → `(150, false)`; «Gratis» (or «fri inngang», «free» …) → `(0, false)`;
+«Betal det du kan» (or «pay what you can», «a la gorra» …) → `(nothing, true)`; with a suggested amount,
+«betal det du kan, forslag 100» → `(100, true)`.
 """
 function _parse_price(s)
  n=_parse_int(s); isnothing(n) || return n<0 ? nothing : (n,false)
  t=_unaccent(String(s);casefold=true)
  nums=_digit_runs(t); length(nums)>1 && return nothing
+ isempty(nums) && strip(_squeeze(isletter,t,' ')) in FREE_PHRASES && return (0,false)   # «Gratis!», «Fri inngang.»
  cs=collect(t); n=length(cs); io=IOBuffer(); i=1   # numbers, the words above and everything that isn't a letter become spaces
  while i<=n
   a=i
@@ -265,6 +269,8 @@ function _video_from_url(s)
  isnothing(v) ? nothing : JSON.Object{String,Any}("platform"=>v[1],"id"=>v[2])
 end
 _lookup(d,label)=(k=findfirst(==(label),d); isnothing(k) ? nothing : k)
+"Other words people write for a type in the spreadsheet (lower case) => slug: «Undervisning & praktika» is class + practica."
+const TYPE_ALIASES=Dict("undervisning"=>"class","klasse"=>"class","klasser"=>"class","praktika"=>"practica","praktikk"=>"practica")
 "Slug for a type or music label in any language («Kurs», «Class», «clase», «class»), or `nothing`."
 function _label_slug(nb::AbstractDict,i18n::AbstractDict,label)
  k=lowercase(strip(label)); haskey(nb,k) && return k
@@ -297,7 +303,7 @@ function _parse_field(label::AbstractString,s::AbstractString)
   items=occursin(r"^\s*- \[",s) ? _checked(s) : split(s,r"\s*(?:[,;+&/]|\bog\b)\s*";keepempty=false)
   ts=String[]
   for it in items
-   k=strip(it); t=something(_lookup(_TYPES,k),_label_slug(_TYPES,_TYPES_I18N,k),Some(nothing))
+   k=strip(it); t=something(_lookup(_TYPES,k),_label_slug(_TYPES,_TYPES_I18N,k),get(TYPE_ALIASES,lowercase(k),nothing),Some(nothing))
    isnothing(t) ? (return bad("Ukjent «Type»: $k.")) : (t in ts || push!(ts,t))
   end
   isempty(ts) ? bad("Velg minst én «Type».") : (sort!(ts,by=t->findfirst(==(t),TYPE_ORDER)),nothing)
@@ -308,7 +314,7 @@ function _parse_field(label::AbstractString,s::AbstractString)
  elseif label=="Lenke"
   occursin(r"^https?://\S+$",s) ? (s,nothing) : bad("«Lenke» må være en nettadresse som begynner med https:// eller http://.")
  elseif label=="Pris (kr)"   # (price, pay_what_you_can)
-  v=_parse_price(s); isnothing(v) ? bad("«Pris (kr)» må være et helt tall (fikk «$s»). Er inngangen frivillig, kryss av for «Betal det du kan»; prisen er da et forslag og kan stå tom.") : (v,nothing)
+  v=_parse_price(s); isnothing(v) ? bad("«Pris (kr)» må være et helt tall (fikk «$s»), eller «Gratis». Er inngangen frivillig, kryss av for «Betal det du kan»; prisen er da et forslag og kan stå tom.") : (v,nothing)
  elseif label in last.(PRICE_FIELDS)
   v=_parse_int(s); isnothing(v) || v<0 ? bad("«$label» må være et helt tall (fikk «$s»).") : (v,nothing)
  elseif label=="Flyer"

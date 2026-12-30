@@ -121,7 +121,7 @@ end
  v=set(e,"video","https://www.youtube.com/watch?v=7mY5BMxr_t0"); @test v.video.id=="7mY5BMxr_t0" && txt(v,"video")=="https://youtu.be/7mY5BMxr_t0"
  t=set(e,"other_title","Milonga night"); @test t.translations.en.title=="Milonga night" && txt(t,"other_title")=="Milonga night"
  @test isnothing(set(t,"other_title","").translations)                              # an empty translation is removed
- for (k,s,msg) in (("date","32.13.2026","er ikke en dato"),("start_time","25:00","klokkeslett"),("price_nok","gratis","helt tall"),("video","https://x.no","YouTube"))
+ for (k,s,msg) in (("date","32.13.2026","er ikke en dato"),("start_time","25:00","klokkeslett"),("price_nok","billig","helt tall"),("video","https://x.no","YouTube"))
   @test_throws ArgumentError set(e,k,s); try set(e,k,s) catch err; @test occursin(msg,err.msg) && startswith(err.msg,"«") end
  end
  @test TK.field_problems(set(e,"link","ftp://x"),F("link"))==["\"ftp://x\" must start with http:// or https://"] && isempty(TK.field_problems(e,F("link")))
@@ -198,7 +198,9 @@ end
  let T=TangoKalender._time, F=TangoKalender._form_hm
   @test T("17:00")=="17:00" && T("17.00")=="17:00" && T("1700")=="17:00" && T("930")=="09:30" && T("9:30")=="09:30"
   @test T("17")=="17:00" && T(" kl. 1730 ")=="17:30" && T("Kl 9")=="09:00" && T("0030")=="00:30"
-  @test all(isnothing,T.(["2460","2500","17:7","17000","kveld","17:00:00","1-7",""])) && isnothing(T("2400")) && T("2400";allow24=true)=="24:00"
+  # a time cell copied from a spreadsheet has seconds (Oslo #244: «19:00:00» was refused)
+  @test T("19:00:00")=="19:00" && T("9:30:00")=="09:30" && T("24:00:00";allow24=true)=="24:00" && all(isnothing,T.(["19:00:0","19:00:60","19.00.00","19:00:00:00","25:00:00"]))
+  @test all(isnothing,T.(["2460","2500","17:7","17000","kveld","1-7",""])) && isnothing(T("2400")) && T("2400";allow24=true)=="24:00"
   @test F("1700")==(17,0) && F("930")==(9,30) && F("20")==(20,0) && F("kl. 20.15")==(20,15) && isnothing(F("2460")) && F("2400";allow24=true)==(24,0)
   f=Dict("Tittel"=>"Kveldsmilonga","Type"=>"- [X] Milonga","Dato"=>"2026-11-13","Starttid"=>"2000","Sluttid"=>"0130","Sted"=>"S","Adresse"=>"A",
    "Arrangør"=>"K","Lenke"=>"https://x.org","Samtykke"=>"- [X] ok")
@@ -800,6 +802,7 @@ end
  @test TK._parse_field("Type","- [X] Kurs\n- [ ] Practica\n- [X] Milonga")==(["class","milonga"],nothing)
  @test TK._parse_field("Type","Milonga, Utetango")[1]==["milonga","outdoor"] && TK._parse_field("Type","Kurs og practica")[1]==["class","practica"]
  @test TK._parse_field("Type","- [ ] Milonga")==(nothing,"Velg minst én «Type».") && TK._parse_field("Type","Disco")[2]=="Ukjent «Type»: Disco."
+ @test TK._parse_field("Type","Undervisning & praktika")[1]==["class","practica"]   # other words for the types (Oslo #244)
  tm=read(joinpath(ROOT,"templates","ISSUE_TEMPLATE","nytt-arrangement.yml"),String)
  @test occursin("type: checkboxes\n    id: type",tm) && all(occursin("- label: $l\n",tm) for l in values(TK._TYPES))
  tr=read(joinpath(ROOT,"templates","ISSUE_TEMPLATE","rett-arrangement.yml"),String)
@@ -1510,14 +1513,15 @@ end
  # «Pris (kr)»: a number, or a pay-what-you-can wording in any of the three languages, with an optional suggestion
  @test P("150")==P("150 kr")==(150,false) && P("Betal det du kan")==P("pay what you can")==P("À la gorra")==P("PWYC")==(nothing,true)
  @test P("betal det du kan, forslag 100")==P("Pay what you can (suggested 100 NOK)")==P("a la gorra, 100 kr")==(100,true)
- @test all(isnothing,P.(["gratis","100-150","-5","betal det du kan, 100 eller 150","kanskje"]))
+ @test P("Gratis")==P("gratis!")==P("Fri inngang")==P("Free entry")==P("0")==(0,false)   # free entry is price 0
+ @test all(isnothing,P.(["gratis hvis du vil","100-150","-5","betal det du kan, 100 eller 150","kanskje"]))
  @test all(P(TK._price_form_text(p,b))==(p,b) for (p,b) in ((150,false),(nothing,true),(100,true)))   # what corrections and the editor show reads back
  # new-event form (and so the spreadsheet): the flag right after the prices, left out when not set
  f=TK.parse_issue_form(read(joinpath(@__DIR__,"fixtures","issues","single.md"),String))
  e=only(first(TK.events_from_form(merge(f,Dict("Pris (kr)"=>"Betal det du kan, forslag 100"));today=T)))
  ks=collect(keys(e)); @test e["price_nok"]==100 && e["pay_what_you_can"]===true && findfirst(==("pay_what_you_can"),ks)==findfirst(==("class_price_nok"),ks)+1
  @test isempty(validate_event(e)) && !haskey(only(first(TK.events_from_form(f;today=T))),"pay_what_you_can")
- @test occursin("kryss av for «Betal det du kan»",only(TK.events_from_form(merge(f,Dict("Pris (kr)"=>"gratis"));today=T)[2]))
+ @test occursin("kryss av for «Betal det du kan»",only(TK.events_from_form(merge(f,Dict("Pris (kr)"=>"100-150"));today=T)[2]))
  # the checkbox: «Pris (kr)» is then the suggestion, or empty; unticked, a number as before
  box="- [X] Betal det du kan – inngangen er frivillig, og «Pris (kr)» over er et forslag"
  e1=only(first(TK.events_from_form(merge(f,Dict("Pris (kr)"=>"100","Betal det du kan"=>box));today=T)))
@@ -1559,7 +1563,7 @@ end
  @test TK.copy_fields(ev,y,[B]).pay_what_you_can===true && isnothing(TK.set_field(y,B,["nei"]).pay_what_you_can) && TK.field_text(y,F)=="150"
  @test TK.set_field(ev,F,"betal det du kan, 100").pay_what_you_can===true                         # the old wording still sets it
  @test !occursin("pay_what_you_can",TK.event_text(TK.set_field(y,B,["nei"]),TK.new_event_keys())) && occursin("\"pay_what_you_can\": true",TK.event_text(y,TK.new_event_keys()))
- @test_throws ArgumentError TK.set_field(ev,F,"gratis")
+ @test_throws ArgumentError TK.set_field(ev,F,"billig")
  # JSON submissions (KI): the flag is kept; the rules and the submission schema explain it
  j=JSON.json(Dict("title"=>"Milonga","types"=>["milonga"],"start"=>"2026-11-14T20:00","venue"=>Dict("name"=>"Sal","address"=>"Gate 1"),
   "organizer"=>"Org","link"=>"https://example.org","price_nok"=>100,"pay_what_you_can"=>true))

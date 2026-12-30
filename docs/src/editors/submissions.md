@@ -18,7 +18,9 @@ same rules the editors' tools use, and shows the event as a card before anything
 «Nytt arrangement (JSON)» form on GitHub with the JSON filled in (or copies it when it is too long for a link), so
 the submitter still needs a GitHub account and the bot and the review work as for the other routes.
 
-- **Times** are typed as 24-hour text («20:30», «2030», «kl. 20»).
+- **Times** are typed as 24-hour text («20:30», «2030», «kl. 20»). Seconds from a spreadsheet's time cell
+  («19:00:00») are dropped.
+- **Price** is whole kroner; «Gratis» or «Free» is stored as 0.
 - **Town** («Poststed») is filled in with the site's city and can be changed: venues just outside the city are
   allowed, and the editors decide what is too far away.
 - **DJ** must be given for a new milonga; «TBA» is accepted and stored as written. Only this form asks for it.

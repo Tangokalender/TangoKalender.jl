@@ -52,7 +52,7 @@ _No response_
 
 ### Pris (kr)
 
-gratis
+billig
 
 ### Studentpris (kr)
 

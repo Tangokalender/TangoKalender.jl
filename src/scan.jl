@@ -99,7 +99,7 @@ end
 
 A clock time as people type it, not yet checked for range: «20:30», «20.30», «2030», «930» (9:30), «20» (whole
 hours), with or without «kl»/«kl.» in front (any case) and spaces around. One or two digits for the hour, and two
-for the minutes when there are any.
+for the minutes when there are any. Seconds as spreadsheets write them («19:00:00») are accepted and dropped.
 """
 function _clock(s0::AbstractString)
  cs=collect(strip(s0)); i=1; n=length(cs)
@@ -113,6 +113,8 @@ function _clock(s0::AbstractString)
  if i>n   # digits only: H, HH, HMM, HHMM
   d in 1:2 ? (h=val(a,i-1)) : d in 3:4 ? (h=val(a,i-3); m=val(i-2,i-1)) : return nothing
  else     # H:MM, HH:MM, HH.MM
+  # … and HH:MM:SS, a time cell copied from a spreadsheet: the seconds (00–59) are dropped
+  n-i==5 && cs[i]==':' && cs[i+3]==':' && _isdig(cs[i+4]) && _isdig(cs[i+5]) && cs[i+4]<'6' && (n-=3)
   (d in 1:2 && (cs[i]==':' || cs[i]=='.') && i+2==n && _isdig(cs[i+1]) && _isdig(cs[i+2])) || return nothing
   h=val(a,i-1); m=val(i+1,i+2)
  end

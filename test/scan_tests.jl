@@ -42,14 +42,22 @@ differing(new,old,inputs)=first([(x,outcome(new,x),outcome(old,x)) for x in inpu
  # what people type: dates, times, numbers
  dates=["2026-10-01","2026-1-2","1.2.2026","01/02/2026","31.12.2026"," 2026-10-01 ","29.02.2027","2026-10-1","1-2-2026","2026.10.01","1.2/2026"]
  same(TK._date,R._date,dates,"0123456789-./ x")
- times=["20:30","20.30","2030","930","20","kl. 20:30","kl 9","KL.20","Kl.  7.05","24:00","0:00","9:5","12345","kl","20:3","klokka 20"," 20 "]
+ # rules changed on purpose since the rewrite (Oslo #244): seconds from a spreadsheet's time cell are dropped, and
+ # «Gratis»/«Free» is price 0. The reference gets the same rules laid over it here.
+ nosec(s)=replace(s,r"^(\s*(?:kl\.?\s*)?[0-9]{1,2}:[0-9]{2}):[0-5][0-9](\s*)$"i=>s"\1\2")
+ rtime(s;kw...)=R._time(nosec(s);kw...); rhm(s;kw...)=R._form_hm(nosec(s);kw...)
+ function rprice(s)
+  t=Base.Unicode.normalize(String(s);stripmark=true,casefold=true)
+  !occursin(r"[0-9]",t) && strip(replace(t,r"[^\p{L}]+"=>" ")) in TK.FREE_PHRASES ? (0,false) : R._parse_price(s)
+ end
+ times=["19:00:00","9:30:00","kl. 20:30:15","24:00:00","20:30:60","20.30.00","20.30","2030","930","20","kl. 20:30","kl 9","KL.20","Kl.  7.05","24:00","0:00","9:5","12345","kl","20:3","klokka 20"," 20 "]
  tabc="0123456789:. klKL"
- same(TK._time,R._time,times,tabc); same(s->TK._time(s;allow24=true),s->R._time(s;allow24=true),times,tabc)
- same(TK._form_hm,R._form_hm,times,tabc); same(s->TK._form_hm(s;allow24=true),s->R._form_hm(s;allow24=true),times,tabc)
+ same(TK._time,rtime,times,tabc); same(s->TK._time(s;allow24=true),s->rtime(s;allow24=true),times,tabc)
+ same(TK._form_hm,rhm,times,tabc); same(s->TK._form_hm(s;allow24=true),s->rhm(s;allow24=true),times,tabc)
  prices=["150","150 kr","150kr","150,-","1 500","150 NOK","Betal det du kan","betal det du kan, forslag 100","Pay what you can (suggested 100 kr)","a la gorra",
-  "donasjon ca 50","frivillig bidrag 100 200","gratis","100kr forslag","TBA","t.b.a.","kommer senere","?","ukjent","100 pwyc","pwyc_100","Á la gorra, sugerido 2000"]
- pabc="0123456789 ,.-_krnokKRabet?()éÉßñÅşČ\u0301"
- same(TK._parse_int,R._parse_int,prices,pabc); same(TK._parse_price,R._parse_price,prices,pabc); same(TK._price_unknown,R._price_unknown,prices,pabc)
+  "donasjon ca 50","frivillig bidrag 100 200","gratis","Gratis!","Fri inngang","free entry","gratis 0","billig","100kr forslag","TBA","t.b.a.","kommer senere","?","ukjent","100 pwyc","pwyc_100","Á la gorra, sugerido 2000"]
+ pabc="0123456789 ,.-_krnokKRabetgis!?()éÉßñÅşČ\u0301"
+ same(TK._parse_int,R._parse_int,prices,pabc); same(TK._parse_price,rprice,prices,pabc); same(TK._price_unknown,R._price_unknown,prices,pabc)
  # capitals, the DJ prefix
  titles=[texts(e->e.title);texts(e->e.organizer);texts(e->e.dj);"NOCHE LOCA!";"ThIS iS WhAtImeAN";"TaNgo MiLonga";"DE LA MILONGA Y EL TANGO";"TangoAkutten med DJ ESA";"KTW 2027";
   "ÅPEN ØVING PÅ LØKKA";"Milonga";"MILONGA";"ana DE la rosa";"O'Connor-SMITH jr."]
@@ -96,7 +104,7 @@ differing(new,old,inputs)=first([(x,outcome(new,x),outcome(old,x)) for x in inpu
  @test all(f->TK.field_label(f)==f.label,TK.form_fields())
  msg(l,k,v)=TK._with_lang(()->try TK.set_field(e0,TK._field(k),v); "" catch err; err.msg end,l)
  @test msg("nb","date","31.02.2027")=="«Dato»: «31.02.2027» er ikke en dato (ÅÅÅÅ-MM-DD)." && msg("en","date","31.02.2027")=="«Date»: «31.02.2027» is not a date (YYYY-MM-DD)."
- @test msg("es","start_time","8 pm")=="«Hora de inicio»: «8 pm» no es una hora (HH:MM)." && msg("en","price_nok","free")=="«Price»: «free» is not a whole number. If entry is by contribution, choose «Pay what you can»."
+ @test msg("es","start_time","8 pm")=="«Hora de inicio»: «8 pm» no es una hora (HH:MM)." && msg("en","price_nok","cheap")=="«Price»: «cheap» is not a whole number. If entry is by contribution, choose «Pay what you can»."
  @test msg("en","title","TaNgo MiLonga")=="«Title» mixes capitals and small letters in an unusual way («TaNgo», «MiLonga»). Write, for example, «Tango Milonga» – short words like ESA are fine."
  @test startswith(msg("es","description","SE INSTAGRAM FOR MER INFO OM kVELDEN!"),"«Descripción» tiene demasiadas mayúsculas.")
  # on purpose stricter than `$` in the old patterns, which let a line break through at the end
