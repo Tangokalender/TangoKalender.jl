@@ -41,7 +41,7 @@ _strings!(
  "form.rep.nth"=>("{1}. {2} i måneden","{2} no. {1} of the month","{2} n.º {1} del mes"),"form.rep.last"=>("siste {1} i måneden","last {1} of the month","último {1} del mes"),
  "form.rep.until"=>("Til og med","Until","Hasta"),"form.rep.until.hint"=>("tom: 6 måneder","empty: 6 months","vacío: 6 meses"),
  "form.rep.count"=>("eller antall nye datoer","or number of new dates","o cantidad de fechas nuevas"),
- "form.rep.except"=>("Unntatt datoer","Except dates","Excepto fechas"),"form.rep.except.hint"=>("ÅÅÅÅ-MM-DD, skilt med komma","YYYY-MM-DD, separated by commas","AAAA-MM-DD, separadas por comas"),
+ "form.rep.untick"=>("Fjern haken for datoer som utgår.","Untick the dates that don't apply.","Desmarcá las fechas que no van."),
  "form.rep.sum"=>("{1} nye datoer i tillegg til {2}","{1} new dates in addition to {2}","{1} fechas nuevas además de {2}"),
  "form.rep.excepted"=>("{1} unntatt","{1} excepted","{1} exceptuadas"),"form.rep.more"=>("… og {1} til.","… and {1} more.","… y {1} más."),
  "form.preview"=>("Forhåndsvisning","Preview","Vista previa"),"form.preview.in"=>("Vis på","Show in","Ver en"),
@@ -124,8 +124,9 @@ const _FORM_CSS=""".tkf{display:grid;grid-template-columns:minmax(0,1fr);gap:14p
 .tkf-problems{margin:8px 0 0;padding:0;list-style:none}.tkf-problems li{border-left:3px solid #a3261a;background:#fbeceb;padding:5px 9px;margin:4px 0;font-size:.88rem;border-radius:0 5px 5px 0}
 .tkf-ok{border-left:3px solid #2f7d4f;background:#e9f5ee;padding:5px 9px;margin:8px 0 0;font-size:.88rem;border-radius:0 5px 5px 0}
 .tkf-note{font-size:.8rem;color:#6b4e00;background:#fff1b8;border-radius:5px;padding:3px 8px;margin:4px 0 0}
-.tkf-dates{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}.tkf-dates span{font-size:.8rem;border-radius:5px;padding:2px 7px;border:1px solid var(--line);background:#fff}
-.tkf-dates .new{background:#fff1b8;border-color:#e4cf6b}.tkf-dates .skip{color:#9a918b;text-decoration:line-through}
+.tkf-dates{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.tkf-dates label{display:inline-flex;align-items:center;gap:5px;margin:0;font-size:.8rem;font-weight:400;border-radius:5px;padding:3px 8px 3px 6px;border:1px solid var(--line);background:#fff;cursor:pointer;user-select:none}
+.tkf-dates input{margin:0;accent-color:var(--wine)}.tkf-dates .new{background:#fff1b8;border-color:#e4cf6b}.tkf-dates .skip{color:#9a918b;text-decoration:line-through}
 .tkf button{font:inherit;font-weight:600;border:1px solid var(--wine);background:var(--wine);color:#fff;border-radius:7px;padding:8px 14px;cursor:pointer}
 .tkf button.plain{background:#fff;color:var(--wine)}.tkf button:disabled{opacity:.45;cursor:not-allowed}
 .tkf-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
@@ -150,8 +151,8 @@ function _form_section(github_url=submit_form_url())
  lname=("nb"=>"norsk","en"=>"English","es"=>"español")
  texts(kind,tag)=join(("""<div data-lang="$l"$(l=="nb" ? "" : " class=\"hidden\"")><label for="f-$kind-$l">$(_esc(t(kind=="title" ? "form.title" : "form.desc"))) <small>$n$(kind=="title" && l=="nb" ? " · "*_esc(t("form.title.hint")) : "")</small></label>$(tag=="input" ? "<input type=\"text\" id=\"f-$kind-$l\" lang=\"$l\" autocomplete=\"off\">" : "<textarea id=\"f-$kind-$l\" lang=\"$l\"></textarea>")</div>""" for (l,n) in lname),"")
  cfg=JSON.json(Dict("keys"=>[f.key for f in form_fields()],"base"=>root*FORM_DIR*"/","feed"=>root*"events.json","jsonUrl"=>json_form_url(),"fixUrl"=>json_correct_form_url(),"maxUrl"=>MAX_URL,
-  "ui"=>findfirst(==(_lang()),["nb","en","es"])-1,"lang"=>findfirst(==(_lang()),["nb","en","es"])-1,"city"=>site_city(),"wd"=>_dn().wd,"correctUrl"=>correct_form_url(),
-  "T"=>merge(Dict(k=>t("form."*k) for k in ("idle","loading","failed","ok","langreq","toolong","msg.long","rep.sameday","rep.nth","rep.last","rep.sum","rep.excepted","rep.more",
+  "ui"=>findfirst(==(_lang()),["nb","en","es"])-1,"lang"=>findfirst(==(_lang()),["nb","en","es"])-1,"city"=>site_city(),"wd"=>_dn().wd,"wd3"=>_dn().wd3,"correctUrl"=>correct_form_url(),
+  "T"=>merge(Dict(k=>t("form."*k) for k in ("idle","loading","failed","ok","langreq","toolong","msg.long","rep.sameday","rep.nth","rep.last","rep.sum","rep.excepted","rep.untick","rep.more",
    "template.none","template.note","send","pick.fix","pick.copy",
    "edit.note","edit.send","edit.nochange","edit.notfound","edit.github","edit.title")),
    Dict("copied"=>t("embed.copied"),"edit.seriesdate"=>t("form.edit.seriesdate",t("form.date"),t("form.edit.one"))))))
@@ -188,7 +189,6 @@ $(_form_input("video",t("form.video"),t("form.video.hint");attrs=" inputmode=\"u
 <div id="f-r-onbox" class="hidden"><label for="f-r-on">$(_esc(t("form.rep.on")))</label><select id="f-r-on"></select></div></div>
 <div class="tkf-row"><div><label for="f-r-until">$(_esc(t("form.rep.until")))$(_hint("form.rep.until.hint"))</label><input type="date" id="f-r-until"></div>
 <div><label for="f-r-count">$(_esc(t("form.rep.count")))</label><input type="number" id="f-r-count" min="1" max="200" step="1"></div></div>
-$(_form_input("r-except",t("form.rep.except"),t("form.rep.except.hint");attrs=" placeholder=\"2026-12-24, 2026-12-31\""))
 <div id="f-repout"></div></details>
 </div><div class="tkf-side">
 <div class="tkf-langbar">$(_esc(t("form.preview.in")))<button type="button" data-ui="0">NO</button><button type="button" data-ui="1">EN</button><button type="button" data-ui="2">ES</button></div>
@@ -205,7 +205,7 @@ $_FORM_JS
 end
 const _FORM_JS=raw"""(function(){
 'use strict';
-var C=TKF,T=C.T,$=function(id){return document.getElementById('f-'+id)},form=$('form'),x=null,loading=null,last=null,lastRep=null,feed=null,tplNote='',edit=null;   // edit: the stored event being corrected
+var C=TKF,T=C.T,$=function(id){return document.getElementById('f-'+id)},form=$('form'),x=null,loading=null,last=null,lastRep=null,feed=null,tplNote='',edit=null,off={},focusDate='';   // edit: the stored event being corrected; off: the dates of the repeat rule that were unticked
 var R={unit:1,n:2,nth:3,weekday:4,until:5,count:6,except:7,taken:8};
 var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
 var fmt=function(s){var a=arguments;return s.replace(/\{(\d)\}/g,function(_,i){return a[+i]})};
@@ -253,7 +253,8 @@ function pushRepeat(){
  var d=val('date');
  setRepeat(R.unit,$('r-unit').value);setRepeat(R.n,$('r-n').value);
  setRepeat(R.nth,$('r-unit').value==='month'?$('r-on').value:'0');setRepeat(R.weekday,d?String(weekday(d)):'');
- setRepeat(R.until,val('r-until'));setRepeat(R.count,val('r-count'));setRepeat(R.except,val('r-except'));setRepeat(R.taken,'');
+ setRepeat(R.until,val('r-until'));setRepeat(R.count,val('r-count'));setRepeat(R.except,'');
+ setRepeat(R.taken,Object.keys(off).join(','));   // unticked dates go in as «taken»: left out but still counted, so «5 dates» doesn't grow a sixth at the end
 }
 function monthOptions(){   // «the 16th each time», «3rd Friday», «last Friday», from the form's date
  var d=val('date'),on=$('r-on'),keep=on.value;
@@ -290,7 +291,9 @@ function update(){
  showLangs();if(!x)return;
  try{
   push();last=JSON.parse(get(x.state()));
-  if($('rep').open&&!edit){monthOptions();pushRepeat();lastRep=JSON.parse(get(x.repeat_state()))}else lastRep=null;
+  if($('rep').open&&!edit){monthOptions();pushRepeat();lastRep=JSON.parse(get(x.repeat_state()));
+   if(lastRep.dates.length||lastRep.exists.length)Object.keys(off).forEach(function(d){if(lastRep.exists.indexOf(d)<0)delete off[d]});   // a tick removed under another rule is forgotten
+  }else lastRep=null;
  }catch(e){$('card').innerHTML='<span class="sh">'+esc(T.failed)+'</span>';if(window.console)console.error(e);return}
  Array.prototype.forEach.call(form.querySelectorAll('.tkf-note'),function(n){n.parentNode.removeChild(n)});   // what was stored differently from what was typed, under its field
  var l=langs(),main=mainLang(l),other=main==='nb'?'en':'nb';
@@ -320,13 +323,15 @@ function update(){
  $('problems').innerHTML=(tplNote?'<p class="tkf-note">'+esc(tplNote)+'</p>':'')+(same&&!problems.length?'<p class="tkf-note">'+esc(T['edit.nochange'])+'</p>':problems.length?'<ul class="tkf-problems">'+problems.map(function(p){return'<li>'+esc(p)+'</li>'}).join('')+'</ul>':'<p class="tkf-ok">'+esc(T.ok)+'</p>');
  var out='';
  if(lastRep){
-  var all=lastRep.dates.map(function(d){return[d,'new']}).concat(lastRep.exists.concat(lastRep.excepted).map(function(d){return[d,'skip']})).sort();
-  out='<p class="hint" style="margin:10px 0 0">'+esc(fmt(T['rep.sum'],lastRep.dates.length,val('date')||'–'))+(lastRep.excepted.length?', '+esc(fmt(T['rep.excepted'],lastRep.excepted.length)):'')+'.</p>'+
-   '<div class="tkf-dates">'+all.map(function(a){return'<span class="'+a[1]+'">'+a[0]+'</span>'}).join('')+'</div>'+
+  // every date of the rule as a ticked box; unticking one leaves that date out (`off`)
+  var all=lastRep.dates.map(function(d){return[d,'new']}).concat(lastRep.exists.map(function(d){return[d,'skip']})).sort();
+  out='<p class="hint" style="margin:10px 0 0">'+esc(fmt(T['rep.sum'],lastRep.dates.length,val('date')||'–'))+(lastRep.exists.length?', '+esc(fmt(T['rep.excepted'],lastRep.exists.length)):'')+'.'+(all.length?' '+esc(T['rep.untick']):'')+'</p>'+
+   '<div class="tkf-dates">'+all.map(function(a){return'<label class="'+a[1]+'"><input type="checkbox" data-d="'+a[0]+'"'+(a[1]==='new'?' checked':'')+'>'+esc(C.wd3[weekday(a[0])-1])+' '+a[0]+'</label>'}).join('')+'</div>'+
    lastRep.cards.map(function(c){return'<pre class="tkf-card">'+c+'</pre>'}).join('')+(lastRep.dates.length>lastRep.cards.length?'<p class="hint">'+esc(fmt(T['rep.more'],lastRep.dates.length-lastRep.cards.length))+'</p>':'');
   $('repsum').textContent=lastRep.dates.length?'– '+fmt(T['rep.sum'],lastRep.dates.length,val('date')):'';
  }else $('repsum').textContent='';
  $('repout').innerHTML=out;
+ if(focusDate){var box=$('repout').querySelector('input[data-d="'+focusDate+'"]');focusDate='';if(box)box.focus()}   // the list was redrawn: the box just used keeps the focus
  $('json').textContent=json;
  var ok=!problems.length&&!(edit&&!last.changed);
  $('send').disabled=!ok;$('copy').disabled=!ok;
@@ -337,7 +342,7 @@ function stopEdit(){if(!edit)return;edit=null;if(x)x.clear();$('cancelled').chec
 // An event of the calendar (stored format) into the form: as the template of a new one (everything but its date, DJ and
 // links), or with `fix` to correct it (everything; the module then keeps it as «before» and marks what changes).
 function fill(e,fix){
- stopEdit();
+ stopEdit();off={};
  var main=e.lang==='en'?'en':'nb',other=main==='nb'?'en':'nb',tr=e.translations||{},v=e.venue||{},s=e.start||'',en=e.end||'';
  ['nb','en','es'].forEach(function(l){$('title-'+l).value='';$('desc-'+l).value=''});
  $('title-'+main).value=e.title||'';$('desc-'+main).value=e.description||'';
@@ -372,6 +377,8 @@ setPreview(C.lang);
 form.addEventListener('focusin',load);form.addEventListener('pointerdown',load);
 form.addEventListener('input',function(ev){
  if(ev.target.id==='f-q'){search();return}
+ var day=ev.target.getAttribute&&ev.target.getAttribute('data-d');   // a date of the repeat list ticked or unticked
+ if(day){if(ev.target.checked)delete off[day];else off[day]=1;focusDate=day}
  var m=/^f-(?:title|desc)-(nb|en|es)$/.exec(ev.target.id);   // typing a text shows the preview in that text's language
  if(m)setPreview(['nb','en','es'].indexOf(m[1]));
  tplNote='';refresh();

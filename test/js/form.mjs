@@ -2,6 +2,7 @@
 // for the DOM:   node form.mjs SITE_DIR PAGE '{"values":{"title-nb":"…",…},"checks":["l-en"],"types":["milonga"],"open":["rep"]}'
 // With "rett":"<id>" the page is opened as ?rett=<id> (correcting that event of events.json), and the scenario is
 // applied to the form it filled in.
+// "untick":["2027-01-22"] then unticks those dates in the repeat list.
 // Prints {loadedBefore, fetched, card, problems, notes, json, repeat, sendUrl, sendDisabled} as JSON. Needs a Node
 // that runs WasmGC modules with exception handling (24+); exits 3 when this Node can't run the module, 1 when the page's script fails.
 import fs from 'node:fs';
@@ -18,7 +19,7 @@ function make(id) {
     classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) },
     set innerHTML(h) { this._html = h; this.options = [...h.matchAll(/<option value="([^"]*)"/g)].map((m) => ({ value: m[1] })); },
     get innerHTML() { return this._html || ''; },
-    querySelectorAll(sel) { return sel === 'input:checked' ? this.kids.filter((k) => k.checked) : sel === 'button' ? [] : query(sel); },
+    querySelector() { return null; }, querySelectorAll(sel) { return sel === 'input:checked' ? this.kids.filter((k) => k.checked) : sel === 'button' ? [] : query(sel); },
     addEventListener(t, f) { listeners[t] = f; }, setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k]; }, focus() {},
     parentNode: { insertBefore: (n) => notes.push([id, n.textContent]), removeChild() {} }, nextSibling: null };
   return e;
@@ -56,10 +57,11 @@ for (const k of scenario.open || []) el('f-' + k).open = true;
 el('f-problems').innerHTML = ''; el('f-json').textContent = '';
 form.listeners.input({ target: { id: 'f-' + (scenario.typing || 'venue') } });
 await answered();
+for (const d of scenario.untick || []) form.listeners.input({ target: { id: '', checked: false, getAttribute: (k) => (k === 'data-d' ? d : null) } });
 if (!el('f-json').textContent) { console.error('the form did not answer: ' + el('f-card').innerHTML); process.exit(1); }
 if (!el('f-send').disabled) el('f-send').onclick();
 const strip = (h) => h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 console.log(JSON.stringify({ loadedBefore, fetched, card: strip(el('f-card').innerHTML), problems: [...el('f-problems').innerHTML.matchAll(/<li>(.*?)<\/li>/g)].map((m) => strip(m[1])),
-  notes, json: el('f-json').textContent, repeat: strip(el('f-repout').innerHTML), sendUrl: opened, sendDisabled: el('f-send').disabled,
+  notes, json: el('f-json').textContent, repeat: strip(el('f-repout').innerHTML), boxes: [...el('f-repout').innerHTML.matchAll(/data-d="([^"]+)"( checked)?/g)].map((m) => [m[1], !!m[2]]), sendUrl: opened, sendDisabled: el('f-send').disabled,
   filled, editNote: el('f-editnote').textContent, sendText: el('f-send').textContent, repHidden: el('f-rep').classList.contains('hidden'),
   preview: uiButtons.map((b) => b.attrs['aria-pressed']).indexOf('true') }));

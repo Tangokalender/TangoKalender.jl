@@ -1824,6 +1824,11 @@ include("correction_json_tests.jl")
     @test startswith(r["sendUrl"],TK.json_form_url()*"&json=") && occursin("Milonga på Løkka",r["card"]) && occursin("♫ DJ Ana",r["card"])
     @test any(n->n==["f-link","Lagret som «https://x.no/m» – sjekk at lenken virker."],r["notes"])
     _,ev2=TK.events_from_json(r["json"];today=T) |> x->(x[2],x[1]); @test length(ev2)==3        # and the robot takes what the page sends
+    @test r["boxes"]==[["2027-01-22",true],["2027-01-29",true]]                                 # the new dates as ticked boxes
+    # unticking a date leaves it out; the list keeps it as an unticked box and doesn't add a date at the end
+    code,out=run_(TK.ADD_PAGE,Dict("values"=>merge(values,Dict("r-count"=>"3")),"types"=>["milonga"],"open"=>["rep"],"untick"=>["2027-01-22"]))
+    r=JSON.parse(out); @test code==0 && isempty(r["problems"]) && !r["sendDisabled"] && r["boxes"]==[["2027-01-22",false],["2027-01-29",true],["2027-02-05",true]]
+    @test [first(x["start"],10) for x in JSON.parse(r["json"])]==["2027-01-15","2027-01-29","2027-02-05"] && occursin("2 nye datoer i tillegg til 2027-01-15, 1 unntatt. Fjern haken",r["repeat"]) && occursin("fre 2027-01-22",r["repeat"])
     # a venue just outside the city: the town can be changed (the site's city is the default)
     code,out=run_(TK.ADD_PAGE,Dict("values"=>merge(values,Dict("city"=>"Oppegård","video"=>"https://www.youtube.com/watch?v=dQw4w9WgXcQ")),"types"=>["milonga"]))
     r=JSON.parse(out); @test code==0 && isempty(r["problems"]) && JSON.parse(r["json"])["venue"]["city"]=="Oppegård"
