@@ -735,16 +735,20 @@ end
  H="Tittel\tType\tDato\tStarttid\tSluttid\tSted\tAdresse\tArrangør\tDJ\tPris (kr)\tMusikk\tLenke\tStatus\n"
  row(c...)=join(c,"\t")*"\n"
  full=row("Fredagsmilonga","Milonga","16.10.2026","20:00","00:30","Salen","Gata 1, Oslo","Klubben","Ana","150 kr","Tradisjonell, Alternativ / neo","https://example.org","")
- ev,errs=TK.events_from_table(H*full*row("","","23.10.2026","","","","","","Bo","","","","")*row("","","2026-10-30","","","","","","-","","","","Avlyst"); today=T)
+ ev,errs=TK.events_from_table(H*full*row("","","23.10.2026","","","","","","Bo","","","","")*row("","","2026-10-30","","","","","","TBA","","","","Avlyst"); today=T)
  @test isempty(errs) && [e["id"] for e in ev]==["fredagsmilonga-2026-10-$d" for d in ("16","23","30")]
- @test [e["dj"] for e in ev]==["Ana","Bo",nothing] && [e["status"] for e in ev]==["scheduled","scheduled","cancelled"]   # defaults, deviation, «-», Avlyst
+ @test [e["dj"] for e in ev]==["Ana","Bo","TBA"] && [e["status"] for e in ev]==["scheduled","scheduled","cancelled"]   # defaults, deviation, «-», Avlyst
  @test all(e["series"]=="fredagsmilonga" && e["price_nok"]==150 && e["music_style"]==["traditional","alternative"] && e["source"]=="Innsendt via tabell" for e in ev)
  @test ev[3]["start"]=="2026-10-30T20:00:00+01:00" && ev[1]["end"]=="2026-10-17T00:30:00+02:00"        # clock change, past midnight
- for (mu,ty) in ("Traditional and alternative"=>"Class and milonga","Tradisjonell og Alternativ / neo"=>"Kurs OG milonga","tradisjonell & alternativ / neo"=>"Kurs & Milonga","Traditional + alternative; Levende orkester"=>"Kurs, Milonga")   # Oslo #251
+ for (mu,ty) in ("Traditional and alternative"=>"Class and milonga","Tradisjonell og Alternativ / neo"=>"Kurs OG milonga","tradisjonell & alternativ / neo"=>"Kurs & Milonga","Traditional + alternative; Levende orkester"=>"Kurs, Milonga","Tradisjonell og alternativ"=>"Kurs og milonga")   # Oslo #251; «Alternativ» for «Alternativ / neo»
   ev,errs=TK.events_from_table(H*row("Fredagsmilonga",ty,"16.10.2026","20:00","00:30","Salen","Gata 1, Oslo","Klubben","Ana","150",mu,"https://example.org",""); today=T)
   @test isempty(errs) && ev[1]["types"]==["class","milonga"] && ev[1]["music_style"][1:2]==["traditional","alternative"] && length(ev[1]["music_style"])==(occursin("orkester",mu) ? 3 : 2)
  end
  @test TK.events_from_table(H*row("Fredagsmilonga","Milonga","16.10.2026","20:00","00:30","Salen","Gata 1, Oslo","Klubben","Ana","150","Tradisjonell og salsa","https://example.org",""); today=T)[2]==["Rad 2: Ukjent «Musikk»: salsa."]
+ # a milonga names its DJ («TBA» is fine), other types needn't; «-» in a later row clears it, so that row is refused
+ nodj(ty,dj)=TK.events_from_table(H*row("Fredagsmilonga",ty,"16.10.2026","20:00","00:30","Salen","Gata 1, Oslo","Klubben",dj,"150","","https://example.org","")*row("","","23.10.2026","","","","","","-","","","",""); today=T)
+ @test nodj("Milonga","")[2]==["Rad $n: «DJ» mangler – skriv «TBA» hvis det ikke er bestemt ennå." for n in 2:3] && nodj("Kurs, Milonga","Ana")[2]==["Rad 3: «DJ» mangler – skriv «TBA» hvis det ikke er bestemt ennå."]
+ @test isempty(nodj("Practica","")[2]) && isempty(nodj("Kurs","Ana")[2])
  one,_=TK.events_from_table(H*full;today=T); @test isnothing(one[1]["series"])                          # a single row is not a series
  # column headings: any order, aliases, unknown/duplicate columns rejected
  ev2,e2=TK.events_from_table("dato\ttittel\ttype\ttid\tsted\tadresse\tarrangor\tlenke\tpris\n16.10.2026\tX\tPractica\t19:00\tS\tA\tK\thttps://x\t80";today=T)
@@ -973,7 +977,7 @@ end
  @test occursin("«Tekstspråk»",only(TK.events_from_form(merge(f,Dict("Tekstspråk"=>"Klingon"));today=T)[2]))
  ev,er=TK.events_from_form(merge(f,Dict("Tekstspråk"=>"","Type"=>"Class, Open-air")),today=T); @test only(ev)["lang"]=="nb" && only(ev)["types"]==["class","outdoor"]   # labels in any language
  tab="Title\tType\tDate\tStart time\tVenue\tAddress\tOrganiser\tLink\tLanguage\tTitle (other language)\tMusic\n"*
-     "Night\tMilonga\t13/11/2026\t20:00\tS\tA\tK\thttps://x.org\tEnglish\tNatt\tTraditional, Live orchestra\n\t\t20/11/2026\t\t\t\t\t\t\t-\t\n"
+     "Night\tPractica\t13/11/2026\t20:00\tS\tA\tK\thttps://x.org\tEnglish\tNatt\tTraditional, Live orchestra\n\t\t20/11/2026\t\t\t\t\t\t\t-\t\n"
  ev,er=TK.events_from_table(tab;today=T)
  @test isempty(er) && [x["start"][1:10] for x in ev]==["2026-11-13","2026-11-20"] && all(x["lang"]=="en" && x["music_style"]==["traditional","live_orchestra"] for x in ev)
  @test ev[1]["translations"]==Dict("nb"=>Dict("title"=>"Natt")) && isnothing(ev[2]["translations"])
@@ -1005,7 +1009,7 @@ end
  @test [TK._with_lang(()->first(TK._text(e,"title")),l) for l in ("nb","en","es")]==["Fredagsmilonga","Friday milonga","Milonga del viernes"]
  h=render_events_html([merge(e,Dict("id"=>"s-2026-11-13"))];view="compact",site=true,lang="es")
  @test occursin("Milonga del viernes",h) && occursin("milonga del viernes",h) && occursin("friday milonga",h) && occursin("fredagsmilonga",h)   # shown + searchable
- tab="Tittel\tType\tDato\tStarttid\tSted\tAdresse\tArrangør\tLenke\tTitle (Spanish)\tDescripción\nNatt\tMilonga\t2026-11-13\t20:00\tS\tA\tK\thttps://x.org\tNoche\tBaile.\n"
+ tab="Tittel\tType\tDato\tStarttid\tSted\tAdresse\tArrangør\tLenke\tTitle (Spanish)\tDescripción\nNatt\tPractica\t2026-11-13\t20:00\tS\tA\tK\thttps://x.org\tNoche\tBaile.\n"
  ev,er=TK.events_from_table(tab;today=T); @test isempty(er) && only(ev)["translations"]==Dict("es"=>Dict("title"=>"Noche","description"=>"Baile."))
  @test "Tittel (spansk)" in TK.TABLE_COLUMNS && TK.parse_table(replace(TK.table_template_csv(),"﻿"=>""))[1]==TK.TABLE_COLUMNS
  ev,er=TK.events_from_json(replace(j,"\"en\":{\"title\":\"x\"}"=>"\"es\":{\"title\":\"Noche\"}");today=T)
@@ -1535,7 +1539,7 @@ end
  @test e1["price_nok"]==100 && e1["pay_what_you_can"]===true && isnothing(e2["price_nok"]) && e2["pay_what_you_can"]===true
  @test e3["price_nok"]==100 && !haskey(e3,"pay_what_you_can") && isempty(validate_event(e1)) && isempty(validate_event(e2))
  # the spreadsheet: a «Betal det du kan» column with «Ja»
- tab="Tittel\tType\tDato\tStarttid\tSted\tAdresse\tArrangør\tLenke\tPris (kr)\tBetal det du kan\nMilonga X\tMilonga\t2026-11-14\t20:00\tSal\tGate 1\tOrg\thttps://x.org\t100\tJa\n\t\t2026-11-21\t\t\t\t\t\t150\t-"
+ tab="Tittel\tType\tDato\tStarttid\tSted\tAdresse\tArrangør\tLenke\tPris (kr)\tBetal det du kan\nMilonga X\tPractica\t2026-11-14\t20:00\tSal\tGate 1\tOrg\thttps://x.org\t100\tJa\n\t\t2026-11-21\t\t\t\t\t\t150\t-"
  t,er=TK.events_from_table(tab;today=T)
  @test isempty(er) && t[1]["pay_what_you_can"]===true && t[1]["price_nok"]==100 && !haskey(t[2],"pay_what_you_can") && t[2]["price_nok"]==150
  # shown in the page language; a suggested amount is no schema.org price
@@ -1598,7 +1602,7 @@ end
  @test isempty(er) && only(ev)["title"]=="Noche Loca!" && only(ev)["description"]=="Kom og dans med oss i kveld! Vi sees."
  @test "«Tittel»: «NOCHE LOCA!» er lagret som «Noche Loca!» – skriv gjerne med vanlige store og små bokstaver neste gang." in notes && any(startswith(n,"«Beskrivelse» var skrevet med bare store") for n in notes)
  @test occursin("**Merk:**",TK._issue_report(ev,["f.json"],String[];notes))
- notes=String[]; tab="Tittel\tType\tDato\tStarttid\tSted\tAdresse\tArrangør\tLenke\nMILONGA LOCA\tMilonga\t2026-11-14\t20:00\tS\tGate 1\tOrg\thttps://x.org\n\t\t2026-11-21\t\t\t\t\t\n"
+ notes=String[]; tab="Tittel\tType\tDato\tStarttid\tSted\tAdresse\tArrangør\tLenke\nMILONGA LOCA\tPractica\t2026-11-14\t20:00\tS\tGate 1\tOrg\thttps://x.org\n\t\t2026-11-21\t\t\t\t\t\n"
  ev,er=TK.events_from_table(tab;today=T,notes); @test isempty(er) && all(e->e["title"]=="Milonga Loca",ev) && length(notes)==1   # one note for the repeated row
  notes=String[]; j=JSON.json([Dict("title"=>"Milonga","types"=>["milonga"],"start"=>"2026-11-14T20:00","venue"=>Dict("name"=>"S","address"=>"A"),"organizer"=>"O","link"=>"https://x.org"),
               Dict("title"=>"MILONGA","types"=>["milonga"],"start"=>"2026-11-21T20:00","venue"=>Dict("name"=>"S","address"=>"A"),"organizer"=>"O","link"=>"https://x.org",
@@ -1745,7 +1749,7 @@ end
  @test first(TK._fix_link("Lenke","www.tango.no/milonga?x=1"))=="https://www.tango.no/milonga?x=1" && first(TK._fix_link("Lenke","https://x.org"))=="https://x.org"
  _,er=TK.events_from_form(merge(f,Dict("Lenke"=>"se Facebook"));today=T); @test only(er)=="«Lenke» må være en nettadresse som begynner med https:// eller http://."
  # the spreadsheet (through the form) and JSON without a link
- tab="Tittel\tType\tDato\tStarttid\tSted\tAdresse\tArrangør\tPris (kr)\nSolidaritetsmilonga\tMilonga\t2026-12-19\t20:00\tSalen\tGate 1\tOrg\tTBA\n"
+ tab="Tittel\tType\tDato\tStarttid\tSted\tAdresse\tArrangør\tPris (kr)\nSolidaritetsmilonga\tPractica\t2026-12-19\t20:00\tSalen\tGate 1\tOrg\tTBA\n"
  notes=String[]; ev,er=TK.events_from_table(tab;today=T,notes); @test isempty(er) && length(ev)==1 && length(notes)==1
  j=JSON.json(Dict("title"=>"Milonga","types"=>["milonga"],"start"=>"2026-12-19T20:00","venue"=>Dict("name"=>"S","address"=>"A"),"organizer"=>"O"))
  ev,er=TK.events_from_json(j;today=T); @test isempty(er) && isnothing(get(only(ev),"link",nothing))

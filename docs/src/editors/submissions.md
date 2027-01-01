@@ -23,7 +23,8 @@ the submitter still needs a GitHub account and the bot and the review work as fo
 - **Price** is whole kroner; «Gratis» or «Free» is stored as 0.
 - **Town** («Poststed») is filled in with the site's city and can be changed: venues just outside the city are
   allowed, and the editors decide what is too far away.
-- **DJ** must be given for a new milonga; «TBA» is accepted and stored as written. Only this form asks for it.
+- **DJ** must be given for a new milonga; «TBA» is accepted and stored as written. The spreadsheet route
+  asks for it too; the plain GitHub form does not.
 - **Repeat** makes a weekly or monthly series, with dates to skip, and shows the dates.
 - **An event of the calendar** can be fetched as the template of a new one, or to be corrected.
 - **Corrections:** «Rett opp» on an upcoming event opens the form with the event filled in. The card marks what

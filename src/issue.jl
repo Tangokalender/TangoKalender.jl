@@ -275,6 +275,7 @@ const TYPE_ALIASES=Dict("undervisning"=>"class","klasse"=>"class","klasser"=>"cl
 function _label_slug(nb::AbstractDict,i18n::AbstractDict,label)
  k=lowercase(strip(label)); haskey(nb,k) && return k
  for d in (nb,values(i18n)...); s=findfirst(v->lowercase(v)==k,d); isnothing(s) || return s; end
+ for d in (nb,values(i18n)...); s=findfirst(v->lowercase(first(split(v," / ")))==k,d); isnothing(s) || return s; end   # «Alternativ» for «Alternativ / neo»
  nothing
 end
 "Language of the title/description from «Tekstspråk» (blank = Norwegian), or `nothing` if unknown."

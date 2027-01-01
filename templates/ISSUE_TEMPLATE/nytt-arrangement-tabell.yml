@@ -13,6 +13,7 @@ body:
         - **Første rad:** kolonnenavn (Tittel, Type, Dato, Starttid, Sluttid, Sted, Adresse, Arrangør, DJ, Pris (kr), Lenke …)
         - **Andre rad:** alt som er felles for alle datoene.
         - **Neste rader:** bare det som er annerledes, typisk Dato og DJ. Tom celle = som andre rad. `-` fjerner en opplysning. «Avlyst» i Status for avlyste datoer.
+        - **Milonga:** DJ må fylles ut – skriv «TBA» hvis det ikke er bestemt ennå.
 
         Merk alle cellene (også kolonnenavnene), kopier og lim inn under.
   - type: textarea

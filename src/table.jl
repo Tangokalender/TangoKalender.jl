@@ -94,6 +94,8 @@ function events_from_table(text::AbstractString; issue_url=nothing, today::Date=
   f["Gjentas"]="Nei"; f["Samtykke"]="- [X] ok"   # consent is ticked once in the issue form
   ev,er=events_from_form(f; issue_url, today, notes)
   append!(errs,("Rad $rowno: $m" for m in er))
+  # a new milonga names its DJ, as in the form on the site; «TBA» is fine when it isn't settled (user, 2027-01-01)
+  any(e->"milonga" in e["types"] && isnothing(e["dj"]),ev) && push!(errs,"Rad $rowno: "*_t("form.msg.dj"))
   st=lowercase(strip(get(vals,"Status","")))
   if !isempty(st) && !(st in ("avlyst","cancelled","cancelado","gjennomføres","scheduled"))
    push!(errs,"Rad $rowno: ukjent «Status» «$(vals["Status"])» (bruk «Avlyst» eller la feltet stå tomt).")
