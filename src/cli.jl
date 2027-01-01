@@ -65,8 +65,44 @@ function _preview_md(events)
  out*"Forskjeller mellom datoene:\n\n| Dato | "*join((f.label for f in fs)," | ")*" |\n|---|"*"---|"^length(fs)*"\n"*
   join(("| $(_md(_date_label(x))) | "*join(((v=_fieldvalue(x,f); isempty(v) ? "–" : _md_plain(replace(v,'\n'=>' '))) for f in fs)," | ")*" |" for x in es),"\n")*"\n\n"
 end
-function _issue_report(events,files,errs;joined=String[],notes=String[],author=nothing)
- isempty(errs) || return "❌ Skjemaet har feil som må rettes før arrangementet kan legges til:\n\n"*join(("- "*_md(e) for e in errs),"\n")*
+"""
+    _template_help(file) -> Vector{Tuple{String,String}}
+
+What an issue form (`templates/ISSUE_TEMPLATE/<file>`) says beside each field, as `(label, text)`: the field's
+description and its example (the placeholder). Fields with neither are left out.
+"""
+function _template_help(file::AbstractString)
+ out=Tuple{String,String}[]; label=""; desc=""; ex=""
+ unq(l,key)=String(strip(strip(l[ncodeunits(key)+1:end]),'"'))
+ add!(label,desc,ex)=(t=strip(desc*(isempty(ex) || ex=="https://" ? "" : " Eksempel: "*replace(ex,r"^f\.eks\.\s*"=>""))); isempty(label) || isempty(t) || push!(out,(label,String(t))))
+ for l in eachline(IOBuffer(render_template(read(joinpath(TEMPLATE_DIR,"ISSUE_TEMPLATE",file),String))))
+  if startswith(l,"  - type:"); add!(label,desc,ex); label=""; desc=""; ex=""
+  elseif startswith(l,"      label: "); label=unq(l,"      label: ")
+  elseif startswith(l,"      description: "); desc=unq(l,"      description: ")
+  elseif startswith(l,"      placeholder: "); ex=unq(l,"      placeholder: ")
+  end
+ end
+ add!(label,desc,ex); out
+end
+"The spreadsheet guide of legg-til.html as `(columns, text)`, for the report on a pasted table (` *` there marks required columns)."
+_column_help()=[(k,String(endswith(t," *") ? chop(t;tail=2)*" Må fylles ut." : replace(t," * ("=>" må fylles ut ("))) for (k,t) in _COLUMN_HELP["nb"]]
+"""
+    _help_md(errs, help) -> String
+
+A tip box for the report on a form with errors: how to fill in each field that an error names («Type», «Dato» …),
+from `help` (`(label, text)`; a label may hold several fields, «Starttid / Sluttid»). "" when no error names a field
+with a help text.
+"""
+function _help_md(errs,help)
+ rows=String[]
+ for e in errs, m in eachmatch(r"«([^»]+)»",e)
+  i=findfirst(h->m[1] in split(h[1],r" / |, "),help); isnothing(i) && continue
+  row="> - **$(_md(help[i][1])):** $(_md(help[i][2]))"; row in rows || push!(rows,row)
+ end
+ isempty(rows) ? "" : "\n\n> [!TIP]\n> **Slik fylles $(length(rows)==1 ? "feltet" : "feltene") ut:**\n"*join(rows,"\n")
+end
+function _issue_report(events,files,errs;joined=String[],notes=String[],author=nothing,help=Tuple{String,String}[])
+ isempty(errs) || return "❌ Skjemaet har feil som må rettes før arrangementet kan legges til:\n\n"*join(("- "*_md(e) for e in errs),"\n")*_help_md(errs,help)*
   "\n\nRediger saken (··· → Edit) og lagre, så prøver vi igjen automatisk."
  rows=join(("| $(_md(_date_label(e))) | $(_md(e["title"])) | $(_md(_venue(e)[1])) |" for e in events),"\n")
  "✅ Takk! Skjemaet ble lest uten feil. $(length(events)==1 ? "Dette arrangementet" : "Disse $(length(events)) arrangementene") blir foreslått lagt til:\n\n"*
@@ -121,12 +157,14 @@ function _from_issue(body_file,opts)
  isempty(errs) || (events=empty(events))
  for (f,m) in (isempty(files) ? Tuple{String,String}[] : validate_event_tree(root)); push!(errs,"$f: $m"); end
  isempty(errs) || (foreach(rm,files); events=empty(events); files=String[])
- code=_finish(opts,_issue_report(events,files,errs;joined,notes,author=get(opts,"author",nothing)),errs)
+ # the report on errors explains the fields they name, with the words of the route that was used (the JSON route has no fields to fill in)
+ help=isempty(errs) || haskey(form,"JSON") ? Tuple{String,String}[] : haskey(form,"Tabell") ? _column_help() : _template_help("nytt-arrangement.yml")
+ code=_finish(opts,_issue_report(events,files,errs;joined,notes,author=get(opts,"author",nothing),help),errs)
  code==0 && (t=_summary_title(events); _write_outputs(opts,"Nytt arrangement: $t","Arrangement: $t"); foreach(println,files))
  code
 end
-function _correction_report(updates,files,changed,errs,comment;notes=String[],author=nothing,before=nothing)
- isempty(errs) || return "❌ Rettelsen har feil som må rettes:\n\n"*join(("- "*_md(e) for e in errs),"\n")*
+function _correction_report(updates,files,changed,errs,comment;notes=String[],author=nothing,before=nothing,help=Tuple{String,String}[])
+ isempty(errs) || return "❌ Rettelsen har feil som må rettes:\n\n"*join(("- "*_md(e) for e in errs),"\n")*_help_md(errs,help)*
   "\n\nRediger saken (··· → Edit) og lagre, så prøver vi igjen automatisk."
  rows=join(("| $(_md(l)) | $(_md(isempty(a) ? "–" : a)) | $(_md(isempty(b) ? "–" : b)) |" for (l,a,b) in changed),"\n")
  dates=join((_md(_date_label(x)) for (_,x) in updates),", ")
@@ -148,7 +186,8 @@ function _from_correction(form,root,today,opts;json=nothing)
   written,errs=_write_files!(files,root; taken=p->"Det finnes allerede et arrangement på $p.")
  end
  isempty(errs) || (updates=empty(updates))
- code=_finish(opts,_correction_report(updates,written,changed,errs,comment;notes,author=get(opts,"author",nothing),before),errs)
+ code=_finish(opts,_correction_report(updates,written,changed,errs,comment;notes,author=get(opts,"author",nothing),before,
+  help=isempty(errs) || !isnothing(json) ? Tuple{String,String}[] : _template_help("rett-arrangement.yml")),errs)
  if code==0
   x=updates[1][2]; n=length(updates)
   t="$(_one_line(x["title"])) ($(_short_day(x))$(n>1 ? " og $(n-1) senere" : ""))"

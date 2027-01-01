@@ -256,6 +256,15 @@ end
   @test occursin("finnes allerede",read(rep,String)) && length(load_events(root))==4
   bad()=TangoKalender.main(["from-issue",joinpath(ISSUES,"invalid.md"),"--root=$root","--report=$rep","--today=2026-10-01"])
   @test redirect_stdout(()->redirect_stderr(bad,devnull),devnull)==1 && startswith(read(rep,String),"❌")
+  # the report explains the fields the errors name, in the issue form's own words (description and example)
+  r=read(rep,String); @test occursin("> [!TIP]\n> **Slik fylles feltene ut:**\n> - **Type:** Kryss av én eller flere",r) && occursin("> - **Dato:** Første dato, på formen ÅÅÅÅ-MM-DD. Eksempel: 2026-11-14\n",r)
+  @test !occursin("{{",r) && !occursin("**Samtykke:**",r) && count("**Dato:**",r)==1
+  # a pasted table gets the spreadsheet guide's words: «Kurs Milonga» needs a comma
+  tb=joinpath(root,"..","t.md"); write(tb,"### Tabell\n\nTittel\tType\tDato\tStarttid\tSted\tAdresse\tArrangør\nTirsdagskurs\tKurs Milonga\t2026-11-03\t19:00\tSalen\tStorgata 1\tKlubben\n\n### Samtykke\n\n- [X] ok\n")
+  @test redirect_stdout(()->redirect_stderr(()->TangoKalender.main(["from-issue",tb,"--root=$root","--report=$rep","--today=2026-10-01"]),devnull),devnull)==1
+  r=read(rep,String); @test occursin("- Rad 2: Ukjent «Type»: Kurs Milonga.",r) && occursin("> **Slik fylles feltet ut:**\n> - **Type:** Én eller flere, skilt med komma: Kurs, Workshop",r) && occursin("går også. Må fylles ut.\n\nRediger saken",r)
+  @test TangoKalender._help_md(["Arrangementet finnes allerede (x.json)."],TangoKalender._column_help())==""     # no field named: no box
+  @test ("Lærere","Skilt med komma.") in TangoKalender._template_help("rett-arrangement.yml")
   @test redirect_stdout(()->TangoKalender.main(["from-issue",joinpath(ISSUES,"single.md"),"--root=$root","--report=$rep","--today=2026-10-01"]),devnull)==0
   @test occursin("@​someone",read(rep,String)) || !occursin("@someone",read(rep,String))
  end
