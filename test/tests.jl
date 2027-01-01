@@ -740,6 +740,11 @@ end
  @test [e["dj"] for e in ev]==["Ana","Bo",nothing] && [e["status"] for e in ev]==["scheduled","scheduled","cancelled"]   # defaults, deviation, «-», Avlyst
  @test all(e["series"]=="fredagsmilonga" && e["price_nok"]==150 && e["music_style"]==["traditional","alternative"] && e["source"]=="Innsendt via tabell" for e in ev)
  @test ev[3]["start"]=="2026-10-30T20:00:00+01:00" && ev[1]["end"]=="2026-10-17T00:30:00+02:00"        # clock change, past midnight
+ for (mu,ty) in ("Traditional and alternative"=>"Class and milonga","Tradisjonell og Alternativ / neo"=>"Kurs OG milonga","tradisjonell & alternativ / neo"=>"Kurs & Milonga","Traditional + alternative; Levende orkester"=>"Kurs, Milonga")   # Oslo #251
+  ev,errs=TK.events_from_table(H*row("Fredagsmilonga",ty,"16.10.2026","20:00","00:30","Salen","Gata 1, Oslo","Klubben","Ana","150",mu,"https://example.org",""); today=T)
+  @test isempty(errs) && ev[1]["types"]==["class","milonga"] && ev[1]["music_style"][1:2]==["traditional","alternative"] && length(ev[1]["music_style"])==(occursin("orkester",mu) ? 3 : 2)
+ end
+ @test TK.events_from_table(H*row("Fredagsmilonga","Milonga","16.10.2026","20:00","00:30","Salen","Gata 1, Oslo","Klubben","Ana","150","Tradisjonell og salsa","https://example.org",""); today=T)[2]==["Rad 2: Ukjent «Musikk»: salsa."]
  one,_=TK.events_from_table(H*full;today=T); @test isnothing(one[1]["series"])                          # a single row is not a series
  # column headings: any order, aliases, unknown/duplicate columns rejected
  ev2,e2=TK.events_from_table("dato\ttittel\ttype\ttid\tsted\tadresse\tarrangor\tlenke\tpris\n16.10.2026\tX\tPractica\t19:00\tS\tA\tK\thttps://x\t80";today=T)

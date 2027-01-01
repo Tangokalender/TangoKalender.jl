@@ -300,7 +300,7 @@ function _parse_field(label::AbstractString,s::AbstractString)
  bad(m)=(nothing,m)
  if label=="Type"
   # ticked boxes from the forms, or a list from the spreadsheet: «Kurs, Milonga» / «Kurs og milonga» / slugs
-  items=occursin(r"^\s*- \[",s) ? _checked(s) : split(s,r"\s*(?:[,;+&/]|\bog\b)\s*";keepempty=false)
+  items=occursin(r"^\s*- \[",s) ? _checked(s) : split(s,r"\s*(?:[,;+&/]|\b(?:og|and)\b)\s*"i;keepempty=false)
   ts=String[]
   for it in items
    k=strip(it); t=something(_lookup(_TYPES,k),_label_slug(_TYPES,_TYPES_I18N,k),get(TYPE_ALIASES,lowercase(k),nothing),Some(nothing))

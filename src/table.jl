@@ -90,7 +90,7 @@ function events_from_table(text::AbstractString; issue_url=nothing, today::Date=
   end
   f=Dict{String,String}(c=>v for (c,v) in vals if c!="Status" && c!="Musikk")
   mus=get(vals,"Musikk","")
-  isempty(mus) || (f["Musikk"]=join(("- [X] "*strip(m) for m in split(mus,r"[,;]") if !isempty(strip(m))),"\n"))
+  isempty(mus) || (f["Musikk"]=join(("- [X] "*strip(m) for m in split(mus,r"[,;+&]|\b(?:og|and)\b"i) if !isempty(strip(m))),"\n"))
   f["Gjentas"]="Nei"; f["Samtykke"]="- [X] ok"   # consent is ticked once in the issue form
   ev,er=events_from_form(f; issue_url, today, notes)
   append!(errs,("Rad $rowno: $m" for m in er))
