@@ -1,7 +1,7 @@
 # Cells pasted from a spreadsheet – see {{site_url}}/legg-til.html#tabell
 # The «Tabell» label is the key read by from-issue (events_from_table in src/table.jl).
 name: Nytt arrangement (fra tabell)
-description: Flere datoer på én gang – lim inn celler fra Excel, Google Regneark eller Numbers.
+description: En serie der DJ, pris e.l. varierer fra dato til dato – lim inn celler fra Excel, Google Regneark eller Numbers.
 title: "[Arrangement]: "
 labels: ["nytt-arrangement"]
 body:

@@ -59,8 +59,8 @@ function _add_text()
  Dict(
  "nb"=>(title="Legg til arrangement",
   intro="Alle kan legge inn og rette arrangementer – du trenger bare en gratis <a href=\"https://github.com/signup\">GitHub-konto</a>. En robot sjekker innsendingen og lager et forslag som en redaktør ser over før det publiseres – du får svar som en kommentar på GitHub.",
-  toc=["Ett arrangement","Flere datoer (regneark)","Med KI","Rette opp / avlyse","For redaktører"],
-  table="""<h2>Flere datoer med variasjoner – fra regneark</h2><p class="when">Når: en serie der f.eks. DJ eller pris varierer fra dato til dato.</p>
+  toc=["Ett arrangement eller en serie","Serie med variasjoner (regneark)","Med KI","Rette opp / avlyse","For redaktører"],
+  table="""<h2>Serie der DJ, pris eller annet varierer – fra regneark</h2><p class="when">Når: en serie der f.eks. DJ eller pris varierer fra dato til dato.</p>
 <p><b>Er datoen det eneste som er forskjellig?</b> Da dekker <a href="#skjema">det vanlige skjemaet</a> dette med «Gjenta på flere datoer», og det er enklere å bruke.</p>
 <ol><li><b>Første rad</b> er kolonnenavnene, <b>andre rad</b> har alt som er felles (tittel, sted, tider, pris …).</li>
 <li>På <b>de neste radene</b> fyller du bare inn det som er annerledes – typisk <b>Dato</b> og <b>DJ</b>. Tom celle = som andre rad. Skriv <code>-</code> for å fjerne en opplysning, og «Avlyst» i <b>Status</b> for avlyste datoer.</li>
@@ -95,8 +95,8 @@ tangoedit --help""",
   glossary="",copied="Kopiert ✓",selected="Merket – trykk Ctrl+C / ⌘C"),
  "en"=>(title="Add an event",
   intro="Anyone can add and correct events – all you need is a free <a href=\"https://github.com/signup\">GitHub account</a>. A bot checks each submission and prepares a proposal that an editor reviews before it is published – you get a reply as a comment on GitHub.",
-  toc=["One event","Several dates (spreadsheet)","With AI","Correct / cancel","For editors"],
-  table="""<h2>Several dates with variations – from a spreadsheet</h2><p class="when">For: a series where e.g. the DJ or price varies from date to date.</p>
+  toc=["One event or a series","Series with variations (spreadsheet)","With AI","Correct / cancel","For editors"],
+  table="""<h2>A series where the DJ, price or other details vary – from a spreadsheet</h2><p class="when">For: a series where e.g. the DJ or price varies from date to date.</p>
 <p><b>Is the date the only thing that differs?</b> Then <a href="#skjema">the ordinary form</a> covers it with «Repeat on more dates», and it is easier to use.</p>
 <ol><li>The <b>first row</b> holds the column names (in Norwegian, see below), the <b>second row</b> everything the dates have in common (title, venue, times, price …).</li>
 <li>On the <b>following rows</b>, fill in only what is different – typically <b>Dato</b> (date) and <b>DJ</b>. An empty cell = same as row two. Write <code>-</code> to remove a value, and «Avlyst» in <b>Status</b> for cancelled dates.</li>
@@ -131,8 +131,8 @@ tangoedit --help""",
   glossary="The form fields in English",copied="Copied ✓",selected="Selected – press Ctrl+C / ⌘C"),
  "es"=>(title="Sumá un evento",
   intro="Cualquiera puede cargar y corregir eventos: solo necesitás una <a href=\"https://github.com/signup\">cuenta gratuita de GitHub</a>. Un bot revisa cada envío y prepara una propuesta que alguien del equipo editorial revisa antes de publicarla; te respondemos con un comentario en GitHub.",
-  toc=["Un evento","Varias fechas (planilla)","Con IA","Corregir / cancelar","Para editores"],
-  table="""<h2>Varias fechas con variaciones, desde una planilla</h2><p class="when">Para: una serie en la que cambian, por ejemplo, el DJ o el precio de una fecha a otra.</p>
+  toc=["Un evento o una serie","Serie con variaciones (planilla)","Con IA","Corregir / cancelar","Para editores"],
+  table="""<h2>Una serie en la que cambian el DJ, el precio u otros datos, desde una planilla</h2><p class="when">Para: una serie en la que cambian, por ejemplo, el DJ o el precio de una fecha a otra.</p>
 <p><b>¿Lo único que cambia es la fecha?</b> Entonces <a href="#skjema">el formulario común</a> lo resuelve con «Repetir en más fechas», y es más fácil de usar.</p>
 <ol><li>La <b>primera fila</b> tiene los nombres de las columnas (en noruego, ver abajo); la <b>segunda fila</b>, todo lo que las fechas tienen en común (título, lugar, horarios, precio …).</li>
 <li>En las <b>filas siguientes</b> completá solo lo que cambia, normalmente <b>Dato</b> (fecha) y <b>DJ</b>. Celda vacía = igual que la segunda fila. Escribí <code>-</code> para borrar un dato y «Avlyst» en <b>Status</b> para las fechas canceladas.</li>
