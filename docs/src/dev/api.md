@@ -73,6 +73,7 @@ TangoKalender.apply_correction
 TangoKalender.json_correction
 TangoKalender.apply_json_correction
 TangoKalender.correction_url
+TangoKalender.known_venues
 TangoKalender.submission_schema
 ```
 

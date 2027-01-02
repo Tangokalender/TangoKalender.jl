@@ -1799,6 +1799,17 @@ include("scan_tests.jl")
 include("correction_json_tests.jl")
 @testset "event form on legg-til.html" begin
  TK=TangoKalender; T=Date(2026,12,1)
+ # the list of venues used before: spellings of one place are one entry, the newest event's
+ V(n,a,seen,c=TK.site_city())=Dict("venue"=>Dict("name"=>n,"address"=>a,"city"=>c),"first_seen"=>seen,"start"=>"2026-11-01")
+ kv=TK.known_venues([V("Studio 64","Kirkeveien 64A","2026-10-01"),V("Studio64","Kirkeveien 64A, 0364 $(TK.site_city())","2026-11-01"),V("studio 64","Kirkevn 64 A, Norway","2026-09-01"),
+  V("Sagene Samfunnshus","Kristiandsand gate 2","2026-10-01"),V("Sagene Samfunnshus","Kristiansandsgata 2, $(TK.site_city())","2026-10-05"),
+  V("Smelteverket","Vulkan 3","2026-10-01"),V("Smelteverket","Vulkan 5","2026-10-02"),V("Tangoskolen","Nordahl Bruns gate 22","2026-10-01"),V("Bls","Nordahl Bruns gate 22","2026-10-01"),
+  V("Låven","Gamleveien 2","2026-10-01","Ski"),V("","Gata 1","2026-10-01"),V("Uten adresse","","2026-10-01"),Dict("venue"=>nothing)])
+ @test kv==[("Bls","Nordahl Bruns gate 22",TK.site_city()),("Låven","Gamleveien 2","Ski"),("Sagene Samfunnshus","Kristiansandsgata 2, $(TK.site_city())",TK.site_city()),
+  ("Smelteverket","Vulkan 3",TK.site_city()),("Smelteverket","Vulkan 5",TK.site_city()),("Studio64","Kirkeveien 64A, 0364 $(TK.site_city())",TK.site_city()),("Tangoskolen","Nordahl Bruns gate 22",TK.site_city())]
+ h=TK.legg_til_html(;venues=kv); @test occursin("<select id=\"f-known\"><option value=\"\">Velg sted …</option><option value=\"0\">Bls – Nordahl Bruns gate 22</option><option value=\"1\">Låven – Gamleveien 2, Ski</option>",h)
+ @test JSON.parse(match(r"var TKF=(\{.*?\});\n",h)[1])["venues"][2]==["Låven","Gamleveien 2","Ski"] && !occursin("f-known\"",TK.legg_til_html())   # no list without venues
+ for l in TK.LANGS; @test occursin("href=\"#skjema\"",match(r"<section class=\"card\" id=\"tabell\">.*?</p>\s*<p>.*?</p>"s,TK.legg_til_html(;lang=l)).match); end   # the table section points to the form when only the date differs
  for l in TK.LANGS
   h=TK.legg_til_html(;lang=l); @test occursin("id=\"f-form\"",h) && occursin("var TKF=",h) && occursin(TK.submit_form_url(),h)   # the form, and the GitHub form as the way out
   cfg=JSON.parse(match(r"var TKF=(\{.*?\});\n",h)[1])
@@ -1838,6 +1849,12 @@ include("correction_json_tests.jl")
     code,out=run_(TK.ADD_PAGE,Dict("values"=>merge(values,Dict("r-count"=>"3")),"types"=>["milonga"],"open"=>["rep"],"untick"=>["2027-01-22"]))
     r=JSON.parse(out); @test code==0 && isempty(r["problems"]) && !r["sendDisabled"] && r["boxes"]==[["2027-01-22",false],["2027-01-29",true],["2027-02-05",true]]
     @test [first(x["start"],10) for x in JSON.parse(r["json"])]==["2027-01-15","2027-01-29","2027-02-05"] && occursin("2 nye datoer i tillegg til 2027-01-15, 1 unntatt. Fjern haken",r["repeat"]) && occursin("fre 2027-01-22",r["repeat"])
+    # a venue picked from the list fills in name, address and town; typing another name afterwards clears the choice
+    vs=TK.known_venues(load_events(TREE)); k=findfirst(v->v[1]!=values["venue"],vs)
+    code,out=run_(TK.ADD_PAGE,Dict("values"=>values,"types"=>["milonga"],"known"=>k-1,"typing"=>"dj"))
+    r=JSON.parse(out); v=JSON.parse(r["json"])["venue"]; @test code==0 && isempty(r["problems"]) && (v["name"],v["address"],v["city"])==vs[k] && r["known"]==string(k-1)
+    code,out=run_(TK.ADD_PAGE,Dict("values"=>values,"types"=>["milonga"],"known"=>k-1,"typing"=>"dj","then"=>Dict("venue"=>"Løkka Dans")))
+    r=JSON.parse(out); v=JSON.parse(r["json"])["venue"]; @test code==0 && v["name"]=="Løkka Dans" && v["address"]==vs[k][2] && r["known"]==""
     # a venue just outside the city: the town can be changed (the site's city is the default)
     code,out=run_(TK.ADD_PAGE,Dict("values"=>merge(values,Dict("city"=>"Oppegård","video"=>"https://www.youtube.com/watch?v=dQw4w9WgXcQ")),"types"=>["milonga"]))
     r=JSON.parse(out); @test code==0 && isempty(r["problems"]) && JSON.parse(r["json"])["venue"]["city"]=="Oppegård"

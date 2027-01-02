@@ -10,6 +10,8 @@ body:
       value: |
         Se veiledning, eksempel og mal på [**Legg til arrangement – fra regneark**]({{site_url}}/legg-til.html#tabell).
 
+        **Er datoen det eneste som er forskjellig?** Da dekker [det vanlige skjemaet]({{site_url}}/legg-til.html#skjema) dette med «Gjenta på flere datoer», og det er enklere å bruke.
+
         - **Første rad:** kolonnenavn (Tittel, Type, Dato, Starttid, Sluttid, Sted, Adresse, Arrangør, DJ, Pris (kr), Lenke …)
         - **Andre rad:** alt som er felles for alle datoene.
         - **Neste rader:** bare det som er annerledes, typisk Dato og DJ. Tom celle = som andre rad. `-` fjerner en opplysning. «Avlyst» i Status for avlyste datoer.

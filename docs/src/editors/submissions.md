@@ -23,6 +23,9 @@ the submitter still needs a GitHub account and the bot and the review work as fo
 - **Price** is whole kroner; «Gratis» or «Free» is stored as 0.
 - **Town** («Poststed») is filled in with the site's city and can be changed: venues just outside the city are
   allowed, and the editors decide what is too far away.
+- **A venue used before** can be picked from a list, which fills in venue, address and town; a new venue is typed
+  into those fields as before. The list is made when the site is built, from all events: spellings of one place
+  (nearly the same name, the same house number, nearly the same street) are one entry, that of the newest event.
 - **DJ** must be given for a new milonga; «TBA» is accepted and stored as written. The spreadsheet route
   asks for it too; the plain GitHub form does not.
 - **Repeat** makes a weekly or monthly series, with dates to skip, and shows the dates.

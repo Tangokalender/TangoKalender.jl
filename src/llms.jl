@@ -145,7 +145,7 @@ function _write_site(dir::AbstractString, events; today::Date=Dates.today(), kwa
   end
   w("kalender.ics",calendar_ics([e for e in ev if _haspage(e) && Date(_end_day(e))>=today-Day(30)];today,lang))
   w("rss.xml",rss_xml(ev;today,lang))
-  w(ADD_PAGE,legg_til_html(;lang)); w(ABOUT_PAGE,om_html(;lang)); w(EMBED_PAGE,bygg_inn_html(;lang))
+  w(ADD_PAGE,legg_til_html(;lang,venues=known_venues(ev))); w(ABOUT_PAGE,om_html(;lang)); w(EMBED_PAGE,bygg_inn_html(;lang))
   # embeds for other websites; «today» is the build date (nightly rebuild)
   w(EMBED_TODAY,today_svg(ev;today,lang)); w(EMBED_WEEK,week_svg(ev;today,lang))
   w(EMBED_LIST,render_events_html(ev;view="compact",site=true,embed=true,today,from=today,lang,kwargs...))

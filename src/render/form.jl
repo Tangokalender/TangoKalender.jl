@@ -21,6 +21,8 @@ _strings!(
  "form.type"=>("Type","Type","Tipo"),"form.type.hint"=>("én eller flere","one or more","uno o más"),
  "form.date"=>("Dato","Date","Fecha"),"form.start"=>("Starttid","Start time","Hora de inicio"),"form.start.hint"=>("24-timers","24-hour","24 horas"),
  "form.end"=>("Sluttid","End time","Hora de fin"),"form.end.hint"=>("etter midnatt er greit","after midnight is fine","después de medianoche está bien"),
+ "form.known"=>("Sted som er brukt før","A venue used before","Un lugar ya usado"),"form.known.hint"=>("fyller ut feltene under – eller skriv inn et nytt sted der","fills in the fields below – or type a new venue there","completa los campos de abajo, o escribí un lugar nuevo ahí"),
+ "form.known.pick"=>("Velg sted …","Choose a venue …","Elegí un lugar …"),
  "form.venue"=>("Sted","Venue","Lugar"),"form.address"=>("Adresse","Address","Dirección"),"form.city"=>("Poststed","Town","Localidad"),"form.org"=>("Arrangør","Organiser","Organiza"),
  "form.dj.hint"=>("skriv TBA hvis det ikke er bestemt ennå","write TBA if it isn't settled yet","escribí TBA si todavía no está definido"),
  "form.price"=>("Pris (kr)","Price (NOK)","Precio (NOK)"),"form.price.hint"=>("tom hvis ikke klar","empty if not settled","vacío si no está definido"),
@@ -139,19 +141,62 @@ const _FORM_CSS=""".tkf{display:grid;grid-template-columns:minmax(0,1fr);gap:14p
 _hint(key)=(h=_t(key); isempty(h) ? "" : " <small>$(_esc(h))</small>")
 _form_input(id,label,hint="";attrs="")="""<div><label for="f-$id">$(_esc(label))$(isempty(hint) ? "" : " <small>$(_esc(hint))</small>")</label><input type="text" id="f-$id" autocomplete="off"$attrs></div>"""
 _form_pills(name,items)=join(("<label><input type=\"checkbox\" name=\"f-$name\" value=\"$(_esc(v))\">$(_esc(l))</label>" for (v,l) in items),"")
+_squeeze_key(s)=filter(c->isletter(c) || isdigit(c),_unaccent(string(s);casefold=true))
+"Edit distance between two strings (insert, delete, replace)."
+function _editdist(a::AbstractString,b::AbstractString)
+ x=collect(a); y=collect(b); row=collect(0:length(y))
+ for i in eachindex(x)
+  prev=row[1]; row[1]=i
+  for j in eachindex(y); cur=row[j+1]; row[j+1]=min(row[j+1]+1,row[j]+1,prev+(x[i]==y[j] ? 0 : 1)); prev=cur; end
+ end
+ row[end]
+end
+"Street (letters before the house number), house number with letter, and the rest of an address, for comparing spellings."
+function _addr_parts(addr)
+ k=_addrkey(replace(lowercase(string(addr)),r"\b(norway|norge)\b"=>" ")); m=match(r"^(\D*?)\s*(\d+\s?[a-zæøå]?)\b(.*)$",k)
+ isnothing(m) ? (_squeeze_key(k),"","") : (_squeeze_key(m[1]),_squeeze_key(m[2]),_squeeze_key(m[3]))
+end
+"Two spellings of one place: names at most `VENUE_NAME_DIST` edits apart, same house number, streets at most `VENUE_STREET_DIST` apart."
+function _same_venue(a,b)
+ _editdist(_squeeze_key(a[1]),_squeeze_key(b[1]))<=VENUE_NAME_DIST || return false
+ (sa,ha,ra),(sb,hb,rb)=_addr_parts(a[2]),_addr_parts(b[2])
+ ha==hb && _editdist(sa,sb)<=VENUE_STREET_DIST && (isempty(ra) || isempty(rb) || ra==rb)
+end
+const VENUE_NAME_DIST=2
+const VENUE_STREET_DIST=3
 """
-    _form_section(github_url) -> String
+    known_venues(events) -> Vector{NTuple{3,String}}
+
+The venues (name, address, town) of `events` for the form's «a venue used before» list, sorted by name. Spellings
+of one place («Studio 64, Kirkeveien 64A» / «Studio64, Kirkeveien 64A, 0364 Oslo»; see `_same_venue`) are one entry:
+the one of the newest event (by `first_seen`, then `start`). Venues without a name or an address are left out.
+"""
+function known_venues(events)
+ seen=Dict{NTuple{3,String},Tuple{String,String}}()   # venue => (first_seen, start) of its newest event
+ for e in events
+  v=_val(e,"venue",nothing); v isa AbstractDict || continue
+  n,a,c=(String(strip(string(something(get(v,k,nothing),"")))) for k in ("name","address","city"))
+  (isempty(n) || isempty(a)) && continue
+  age=(string(_val(e,"first_seen","")),string(_val(e,"start","")))
+  age>get(seen,(n,a,c),("","")) && (seen[(n,a,c)]=age)
+ end
+ out=NTuple{3,String}[]   # newest first: a later spelling of a place already in the list is dropped
+ for v in sort!(collect(keys(seen)),by=v->(seen[v],v),rev=true); any(o->_same_venue(o,v),out) || push!(out,v); end
+ sort!(out,by=v->(lowercase(v[1]),v[2]))
+end
+"""
+    _form_section(github_url; venues) -> String
 
 The form of legg-til.html#skjema in the current language: the controls, the preview column and the script. The module
 is fetched on the first focus or click in the form (`skjema/` at the site root).
 """
-function _form_section(github_url=submit_form_url())
+function _form_section(github_url=submit_form_url(); venues=NTuple{3,String}[])
  t=_t; root=_lang()=="nb" ? "" : "../"
  types=[(s,_type_label(s)) for s in TYPE_ORDER]; music=[(s,_music_label(s)) for s in sort(collect(keys(_MUSIC)))]
  lname=("nb"=>"norsk","en"=>"English","es"=>"español")
  texts(kind,tag)=join(("""<div data-lang="$l"$(l=="nb" ? "" : " class=\"hidden\"")><label for="f-$kind-$l">$(_esc(t(kind=="title" ? "form.title" : "form.desc"))) <small>$n$(kind=="title" && l=="nb" ? " · "*_esc(t("form.title.hint")) : "")</small></label>$(tag=="input" ? "<input type=\"text\" id=\"f-$kind-$l\" lang=\"$l\" autocomplete=\"off\">" : "<textarea id=\"f-$kind-$l\" lang=\"$l\"></textarea>")</div>""" for (l,n) in lname),"")
  cfg=JSON.json(Dict("keys"=>[f.key for f in form_fields()],"base"=>root*FORM_DIR*"/","feed"=>root*"events.json","jsonUrl"=>json_form_url(),"fixUrl"=>json_correct_form_url(),"maxUrl"=>MAX_URL,
-  "ui"=>findfirst(==(_lang()),["nb","en","es"])-1,"lang"=>findfirst(==(_lang()),["nb","en","es"])-1,"city"=>site_city(),"wd"=>_dn().wd,"wd3"=>_dn().wd3,"correctUrl"=>correct_form_url(),
+  "ui"=>findfirst(==(_lang()),["nb","en","es"])-1,"lang"=>findfirst(==(_lang()),["nb","en","es"])-1,"city"=>site_city(),"venues"=>[collect(v) for v in venues],"wd"=>_dn().wd,"wd3"=>_dn().wd3,"correctUrl"=>correct_form_url(),
   "T"=>merge(Dict(k=>t("form."*k) for k in ("idle","loading","failed","ok","langreq","toolong","msg.long","rep.sameday","rep.nth","rep.last","rep.sum","rep.excepted","rep.untick","rep.more",
    "template.none","template.note","send","pick.fix","pick.copy",
    "edit.note","edit.send","edit.nochange","edit.notfound","edit.github","edit.title")),
@@ -170,7 +215,8 @@ $(texts("title","input"))
 <label>$(_esc(t("form.type")))$(_hint("form.type.hint"))</label><div class="tkf-pills" id="f-types">$(_form_pills("type",types))</div>
 <div class="tkf-row tkf-when"><div><label for="f-date">$(_esc(t("form.date")))</label><input type="date" id="f-date"></div>
 $(_form_input("start",t("form.start"),t("form.start.hint");attrs=" inputmode=\"numeric\" placeholder=\"20:00\" maxlength=\"9\""))$(_form_input("end",t("form.end"),t("form.end.hint");attrs=" inputmode=\"numeric\" placeholder=\"01:00\" maxlength=\"9\""))</div>
-<div class="tkf-row tkf-where">$(_form_input("venue",t("form.venue")))$(_form_input("address",t("form.address")))$(_form_input("city",t("form.city");attrs=" value=\"$(_esc(site_city()))\""))</div>
+$(isempty(venues) ? "" : """<div><label for="f-known">$(_esc(t("form.known"))) <small>$(_esc(t("form.known.hint")))</small></label><select id="f-known"><option value="">$(_esc(t("form.known.pick")))</option>$(join(("<option value=\"$(i-1)\">$(_esc(v[1]*" – "*v[2]*(v[3] in ("",site_city()) || occursin(lowercase(v[3]),lowercase(v[2])) ? "" : ", "*v[3])))</option>" for (i,v) in enumerate(venues)),""))</select></div>
+""")<div class="tkf-row tkf-where">$(_form_input("venue",t("form.venue")))$(_form_input("address",t("form.address")))$(_form_input("city",t("form.city");attrs=" value=\"$(_esc(site_city()))\""))</div>
 <div id="f-djbox" class="hidden">$(_form_input("dj","DJ",t("form.dj.hint")))</div>
 <div class="tkf-row">$(_form_input("org",t("form.org")))$(_form_input("price",t("form.price"),t("form.price.hint");attrs=" inputmode=\"numeric\""))</div>
 $(texts("desc","textarea"))
@@ -355,7 +401,7 @@ function fill(e,fix){
  $('price').value=e.price_nok==null?'':e.price_nok;$('student').value=e.student_price_nok==null?'':e.student_price_nok;$('class').value=e.class_price_nok==null?'':e.class_price_nok;
  $('pwyc').checked=e.pay_what_you_can===true;$('link').value='';$('flyer').value='';$('video').value='';
  if((e.teachers||[]).length||e.student_price_nok!=null||e.class_price_nok!=null||(e.music_style||[]).length)$('more').open=true;
- $('tpl').open=false;
+ $('tpl').open=false;syncKnown();
  if(!fix){tplNote=fmt(T['template.note'],e.title||'');refresh();$('date').focus();return}
  var d0=s.slice(0,10),d1=en.slice(0,10),t0=s.length>10?s.slice(11,16):'',t1=en.length>10?en.slice(11,16):'';   // an end before 06-ish the next day is the same evening
  var several=en&&!(t1&&t0&&(d1===d0||(d1===nextDay(d0)&&t1<=t0)));
@@ -364,6 +410,11 @@ function fill(e,fix){
  tplNote='';$('editnote').textContent=fmt(T['edit.note'],e.title||'',d0);
  edit={id:e.id,title:e.title,start:s,series:e.series,lang:e.lang,enddate:$('enddate').value};
  return load().then(function(){if(!x){onGitHub(e.id);return}showLangs();push();x.mark_before();update();if(edit&&last&&last.json)edit.before=JSON.parse(last.json)});   // the form as filled in is «before»
+}
+// The «a venue used before» list shows the venue whose name, address and town are in the fields, else nothing.
+function syncKnown(){
+ if(!C.venues.length)return;var n=val('venue'),a=val('address'),c=val('city')||C.city,k='';
+ C.venues.forEach(function(v,i){if(v[0]===n&&v[1]===a&&(v[2]||C.city)===c)k=String(i)});$('known').value=k;
 }
 function search(){
  var words=val('q').toLowerCase().split(/\s+/).filter(Boolean),list=feed||[];
@@ -377,6 +428,8 @@ setPreview(C.lang);
 form.addEventListener('focusin',load);form.addEventListener('pointerdown',load);
 form.addEventListener('input',function(ev){
  if(ev.target.id==='f-q'){search();return}
+ if(ev.target.id==='f-known'){var kv=C.venues[+ev.target.value];if(ev.target.value!==''&&kv){$('venue').value=kv[0];$('address').value=kv[1];$('city').value=kv[2]||C.city}}
+ else if(/^f-(venue|address|city)$/.test(ev.target.id))syncKnown();
  var day=ev.target.getAttribute&&ev.target.getAttribute('data-d');   // a date of the repeat list ticked or unticked
  if(day){if(ev.target.checked)delete off[day];else off[day]=1;focusDate=day}
  var m=/^f-(?:title|desc)-(nb|en|es)$/.exec(ev.target.id);   // typing a text shows the preview in that text's language

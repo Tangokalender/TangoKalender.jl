@@ -2,7 +2,8 @@
 // for the DOM:   node form.mjs SITE_DIR PAGE '{"values":{"title-nb":"…",…},"checks":["l-en"],"types":["milonga"],"open":["rep"]}'
 // With "rett":"<id>" the page is opened as ?rett=<id> (correcting that event of events.json), and the scenario is
 // applied to the form it filled in.
-// "untick":["2027-01-22"] then unticks those dates in the repeat list.
+// "untick":["2027-01-22"] then unticks those dates in the repeat list. "known":3 picks that entry of the venue list;
+// "then":{"venue":"…"} types into those fields after the form has answered.
 // Prints {loadedBefore, fetched, card, problems, notes, json, repeat, sendUrl, sendDisabled} as JSON. Needs a Node
 // that runs WasmGC modules with exception handling (24+); exits 3 when this Node can't run the module, 1 when the page's script fails.
 import fs from 'node:fs';
@@ -54,9 +55,11 @@ for (const k of scenario.checks || []) el('f-' + k).checked = true;
 for (const k of scenario.unchecks || []) el('f-' + k).checked = false;
 for (const t of scenario.types || []) el('f-types').kids.find((k) => k.value === t).checked = true;
 for (const k of scenario.open || []) el('f-' + k).open = true;
+if (scenario.known != null) { el('f-known').value = String(scenario.known); form.listeners.input({ target: el('f-known') }); }   // a venue picked from the list
 el('f-problems').innerHTML = ''; el('f-json').textContent = '';
 form.listeners.input({ target: { id: 'f-' + (scenario.typing || 'venue') } });
 await answered();
+if (scenario.then) { for (const [k, v] of Object.entries(scenario.then)) { el('f-' + k).value = v; el('f-json').textContent = ''; form.listeners.input({ target: { id: 'f-' + k } }); await answered(); } }   // typed afterwards
 for (const d of scenario.untick || []) form.listeners.input({ target: { id: '', checked: false, getAttribute: (k) => (k === 'data-d' ? d : null) } });
 if (!el('f-json').textContent) { console.error('the form did not answer: ' + el('f-card').innerHTML); process.exit(1); }
 if (!el('f-send').disabled) el('f-send').onclick();
@@ -64,4 +67,4 @@ const strip = (h) => h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&g
 console.log(JSON.stringify({ loadedBefore, fetched, card: strip(el('f-card').innerHTML), problems: [...el('f-problems').innerHTML.matchAll(/<li>(.*?)<\/li>/g)].map((m) => strip(m[1])),
   notes, json: el('f-json').textContent, repeat: strip(el('f-repout').innerHTML), boxes: [...el('f-repout').innerHTML.matchAll(/data-d="([^"]+)"( checked)?/g)].map((m) => [m[1], !!m[2]]), sendUrl: opened, sendDisabled: el('f-send').disabled,
   filled, editNote: el('f-editnote').textContent, sendText: el('f-send').textContent, repHidden: el('f-rep').classList.contains('hidden'),
-  preview: uiButtons.map((b) => b.attrs['aria-pressed']).indexOf('true') }));
+  known: el('f-known').value, preview: uiButtons.map((b) => b.attrs['aria-pressed']).indexOf('true') }));
